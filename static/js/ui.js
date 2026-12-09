@@ -11,6 +11,7 @@ const UI = {
     _lastPlayerScore: null,
     _lastDealerScore: null,
     _dealing: false,
+    _quizAnswered: false,
 
     init() {
         this.elements = {
@@ -38,6 +39,8 @@ const UI = {
             hintText: document.getElementById('hint-text'),
             feedbackText: document.getElementById('feedback-text'),
             explanationText: document.getElementById('explanation-text'),
+            spotNote: document.getElementById('spot-note'),
+            whyCard: document.getElementById('why-card'),
             accuracyOverall: document.getElementById('accuracy-overall'),
             countDisplay: document.getElementById('count-display'),
             countValue: document.getElementById('count-value'),
@@ -47,6 +50,9 @@ const UI = {
             drillPlayerCards: document.getElementById('drill-player-cards'),
             drillPlayerScore: document.getElementById('drill-player-score'),
             drillFeedback: document.getElementById('drill-feedback'),
+            drillBecause: document.getElementById('drill-because'),
+            drillSpotNote: document.getElementById('drill-spot-note'),
+            drillWhyCard: document.getElementById('drill-why-card'),
             drillStats: document.getElementById('drill-stats'),
             drillWeakSpots: document.getElementById('drill-weak-spots'),
             summarySection: document.getElementById('session-summary'),
@@ -491,8 +497,9 @@ const UI = {
         const total = hand.score();
         const dk = Strategy.dealerKey(upcard);
         const dealerLabel = dk === 'A' ? 'Ace' : dk;
-        const action = Strategy.getOptimalAction(hand, upcard);
-        const actionName = Strategy.ACTION_NAMES[action];
+        const canDouble = hand.cards.length === 2 && game.bankroll >= game.bet * 2;
+        const canSurrender = hand.cards.length === 2 && game.playerHands.length === 1;
+        const ev = Explain.evaluate(hand, upcard, null, { canDouble, canSurrender });
         const breakdown = Strategy.getFrequencyBreakdown(hand);
 
         let handLabel;
@@ -504,39 +511,18 @@ const UI = {
             handLabel = 'Hard ' + total;
         }
 
-        // Available actions
-        const canDouble = hand.cards.length === 2 && game.bankroll >= game.bet * 2;
-        const isFirstAction = hand.cards.length === 2;
-        let options = ['Hit', 'Stand'];
-        if (canDouble) options.push('Double');
-
         let html = '';
-        html += '<div class="coach-action">' + actionName + '</div>';
+        html += '<div class="coach-action">' + ev.bestName + '</div>';
         html += '<div class="coach-rule">' + handLabel + ' vs ' + dealerLabel + '</div>';
+        if (ev.alsoFine.length) {
+            const names = ev.alsoFine.map((a) => Explain.ACTION_NAMES[a]).join(', ');
+            html += '<div class="coach-rule coach-close">Close call. Also fine: ' + names + '.</div>';
+        } else if (ev.closeCall) {
+            html += '<div class="coach-rule coach-close">Close call.</div>';
+        }
+        html += '<div class="coach-because">' + ev.because + '</div>';
         html += '<div class="coach-rule">' + breakdown + '</div>';
-
-        // EV display
-        const evs = Strategy.getApproxEV(hand, upcard);
-        if (evs && Object.keys(evs).length > 0) {
-            const evParts = Object.entries(evs).map(([code, ev]) => {
-                const name = Strategy.ACTION_NAMES[code] || code;
-                const sign = ev >= 0 ? '+' : '';
-                return name + ': ' + sign + ev.toFixed(2);
-            });
-            html += '<div class="coach-rule coach-ev">' + evParts.join(' | ') + '</div>';
-        }
-
-        // Situation context
-        let situation = [];
-        if (!isFirstAction) situation.push('After hit');
-        if (canDouble) situation.push('Double available');
-        else if (isFirstAction) situation.push('Can\'t double (bankroll)');
-        if (action === 'D' && !canDouble) {
-            html += '<div class="coach-rule">Can\'t double \u2014 hit instead</div>';
-        }
-        if (situation.length) {
-            html += '<div class="coach-rule">' + situation.join(' \u00b7 ') + '</div>';
-        }
+        html += '<div class="coach-rule">Hint used: this spot\u2019s streak restarts.</div>';
 
         // Count info
         if (counter) {
@@ -584,39 +570,45 @@ const UI = {
         if (existing) existing.remove();
     },
 
-    showFeedback(wasCorrect, optimalAction, breakdown, playerAction) {
-        if (this.elements.feedbackText) {
-            if (wasCorrect) {
-                this.elements.feedbackText.textContent = optimalAction + ' \u2014 correct';
-                this.elements.feedbackText.className = 'feedback-text correct show';
+    /**
+     * Show the result of one decision.
+     * ev: Explain.evaluate() result. info: Progress.recordDecision() info.
+     * prefix: e.g. "Move 2: " for multi-step hands.
+     */
+    showFeedback(ev, info, prefix) {
+        const p = prefix || '';
+        const fb = this.elements.feedbackText;
+        if (fb) {
+            if (ev.status === 'best') {
+                fb.textContent = p + ev.bestName + ' \u2014 correct';
+                fb.className = 'feedback-text correct show';
+            } else if (ev.status === 'also') {
+                fb.textContent = p + 'Also fine \u2014 best is ' + ev.bestName;
+                fb.className = 'feedback-text close show';
             } else {
-                // Check if it's a close call from the breakdown
-                let isClose = false;
-                if (breakdown && playerAction) {
-                    const match = breakdown.match(new RegExp(playerAction + '\\s+(\\d+)%'));
-                    if (match && parseInt(match[1], 10) >= 40) {
-                        isClose = true;
-                    }
-                }
-                if (isClose) {
-                    this.elements.feedbackText.textContent = 'Either works \u2014 ' + optimalAction + ' is slightly better';
-                    this.elements.feedbackText.className = 'feedback-text close show';
-                } else {
-                    this.elements.feedbackText.textContent = 'Optimal: ' + optimalAction;
-                    this.elements.feedbackText.className = 'feedback-text incorrect show';
-                }
+                fb.textContent = p + 'Optimal: ' + ev.bestName;
+                fb.className = 'feedback-text incorrect show';
             }
         }
-        if (breakdown && this.elements.explanationText) {
-            this.elements.explanationText.textContent = breakdown;
+        if (this.elements.explanationText) {
+            this.elements.explanationText.textContent = ev.because;
             this.elements.explanationText.className = 'explanation-text show';
         }
+        if (this.elements.spotNote) {
+            this.elements.spotNote.textContent = Explain.spotNote(info);
+        }
+        ProgressUI.renderWhy(this.elements.whyCard, ev);
     },
 
     clearFeedback() {
         if (this.elements.feedbackText) {
             this.elements.feedbackText.textContent = '';
             this.elements.feedbackText.className = 'feedback-text';
+        }
+        if (this.elements.spotNote) this.elements.spotNote.textContent = '';
+        if (this.elements.whyCard) {
+            this.elements.whyCard.innerHTML = '';
+            this.elements.whyCard.hidden = true;
         }
         this.clearExplanation();
     },
@@ -667,25 +659,34 @@ const UI = {
         input.value = '';
         result.textContent = '';
         result.className = 'quiz-result';
+        this._quizAnswered = false;
         input.focus();
     },
 
+    /**
+     * Check the count quiz answer. Returns true/false for the first answer to
+     * a quiz, or null if there is nothing to score (empty input, already answered).
+     */
     checkCountQuizAnswer(counter) {
         const input = document.getElementById('count-quiz-input');
         const result = document.getElementById('count-quiz-result');
-        if (!input || !result) return;
+        if (!input || !result) return null;
 
         const guess = parseInt(input.value, 10);
-        if (isNaN(guess)) return;
+        if (isNaN(guess)) return null;
 
         const actual = counter.runningCount;
-        if (guess === actual) {
+        const correct = guess === actual;
+        if (correct) {
             result.textContent = 'Correct';
             result.className = 'quiz-result quiz-correct';
         } else {
             result.textContent = `Count is ${actual >= 0 ? '+' : ''}${actual}`;
             result.className = 'quiz-result quiz-wrong';
         }
+        if (this._quizAnswered) return null;
+        this._quizAnswered = true;
+        return correct;
     },
 
     dismissCountQuiz() {
@@ -762,20 +763,35 @@ const UI = {
             this.elements.drillFeedback.textContent = '';
             this.elements.drillFeedback.className = 'drill-feedback';
         }
+        if (this.elements.drillBecause) {
+            this.elements.drillBecause.textContent = '';
+            this.elements.drillBecause.className = 'explanation-text';
+        }
+        if (this.elements.drillSpotNote) this.elements.drillSpotNote.textContent = '';
+        ProgressUI.renderWhy(this.elements.drillWhyCard, null);
     },
 
-    showDrillFeedback(result) {
-        if (!this.elements.drillFeedback) return;
-        if (result.correct) {
-            this.elements.drillFeedback.textContent = result.optimal + ' \u2014 correct';
-            this.elements.drillFeedback.className = 'drill-feedback correct';
-        } else if (result.isClose) {
-            this.elements.drillFeedback.textContent = 'Either works \u2014 ' + result.optimal + ' is slightly better';
-            this.elements.drillFeedback.className = 'drill-feedback close';
+    showDrillFeedback(result, info) {
+        const fb = this.elements.drillFeedback;
+        if (!fb) return;
+        if (result.status === 'best') {
+            fb.textContent = result.optimal + ' \u2014 correct';
+            fb.className = 'drill-feedback correct';
+        } else if (result.status === 'also') {
+            fb.textContent = 'Also fine \u2014 best is ' + result.optimal;
+            fb.className = 'drill-feedback close';
         } else {
-            this.elements.drillFeedback.textContent = 'Optimal: ' + result.optimal + ' (' + result.breakdown + ')';
-            this.elements.drillFeedback.className = 'drill-feedback incorrect';
+            fb.textContent = 'Optimal: ' + result.optimal;
+            fb.className = 'drill-feedback incorrect';
         }
+        if (this.elements.drillBecause) {
+            this.elements.drillBecause.textContent = result.because;
+            this.elements.drillBecause.className = 'explanation-text show';
+        }
+        if (this.elements.drillSpotNote) {
+            this.elements.drillSpotNote.textContent = Explain.spotNote(info);
+        }
+        ProgressUI.renderWhy(this.elements.drillWhyCard, { card: result.card });
     },
 
     updateDrillStats(drill) {

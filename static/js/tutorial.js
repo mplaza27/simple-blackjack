@@ -1,0 +1,343 @@
+/**
+ * Landing tutorial: a short guided walkthrough.
+ * Each step spotlights the real UI element it talks about with a glowing ring.
+ * The steps, storage and navigation helpers are pure so they can be tested.
+ * The DOM part only runs in a browser.
+ */
+
+const Tutorial = (() => {
+    const STORAGE_KEY = 'bj-learn-tutorial-v1';
+
+    // Every text block is at most two short sentences.
+    const STEPS = [
+        {
+            id: 'purpose',
+            title: 'What this is for',
+            text: 'Learn basic strategy and light Hi-Lo counting. Chips are play money, never real.',
+            target: '.chips',
+            button: 'Next',
+        },
+        {
+            id: 'play',
+            title: 'Play a hand',
+            text: 'Press Deal to start a hand. Hints stay hidden until you ask.',
+            target: '#deal-btn',
+            action: true,
+            button: 'Tap here',
+        },
+        {
+            id: 'check',
+            title: 'Check yourself',
+            text: 'If you get stuck, tap Coach for the best move. It restarts that spot, so try first.',
+            target: '#hint-btn',
+            button: 'Next',
+        },
+        {
+            id: 'progress',
+            title: 'Your progress bar',
+            text: 'Get a spot right 3 times in a row with no hint. Each mastered spot fills the bar.',
+            target: '#progress-panel',
+            button: 'Next',
+        },
+        {
+            id: 'where',
+            title: 'Where to go next',
+            text: 'Use Drill for weak spots and Summary for misses. Count checks pop up as you play.',
+            target: '.mode-buttons',
+            button: 'Got it',
+        },
+    ];
+
+    function countSentences(text) {
+        return (String(text).match(/[.!?](\s|$)/g) || []).length;
+    }
+
+    function clampIndex(i, n) {
+        n = n === undefined ? STEPS.length : n;
+        if (i < 0) return 0;
+        if (i > n - 1) return n - 1;
+        return i;
+    }
+
+    function wasSeen(storage) {
+        try {
+            return !!storage && storage.getItem(STORAGE_KEY) === 'done';
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function markSeen(storage) {
+        try {
+            if (!storage) return false;
+            storage.setItem(STORAGE_KEY, 'done');
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /** First visit auto-starts. Afterwards only the How it works button opens it. */
+    function shouldAutoStart(storage) {
+        return !wasSeen(storage);
+    }
+
+    // ── DOM ──
+
+    const view = { open: false, index: 0, card: null, ring: null, tag: null, dim: null, opener: null, timer: null, target: null, targetListener: null };
+
+    function storage() {
+        try {
+            return window.localStorage;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function isVisible(el) {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+    }
+
+    function build() {
+        const dim = document.createElement('div');
+        dim.className = 'tut-dim';
+        dim.hidden = true;
+
+        const ring = document.createElement('div');
+        ring.className = 'tut-ring';
+        ring.hidden = true;
+        ring.setAttribute('aria-hidden', 'true');
+
+        const tag = document.createElement('div');
+        tag.className = 'tut-tag';
+        tag.hidden = true;
+        tag.setAttribute('aria-hidden', 'true');
+        tag.textContent = 'TAP HERE \u25bc';
+
+        const card = document.createElement('div');
+        card.className = 'tut-card';
+        card.setAttribute('role', 'dialog');
+        card.setAttribute('aria-modal', 'true');
+        card.setAttribute('aria-labelledby', 'tut-title');
+        card.setAttribute('aria-describedby', 'tut-text');
+        card.hidden = true;
+        card.innerHTML =
+            '<div class="tut-step" id="tut-step"></div>' +
+            '<h2 class="tut-title" id="tut-title"></h2>' +
+            '<p class="tut-text" id="tut-text"></p>' +
+            '<button type="button" class="tut-main" id="tut-main"></button>' +
+            '<div class="tut-nav">' +
+            '<button type="button" class="tut-small" id="tut-back">Back</button>' +
+            '<ol class="tut-dots" id="tut-dots" aria-label="Tutorial steps"></ol>' +
+            '<button type="button" class="tut-small" id="tut-skip" aria-label="Skip the tutorial">Skip</button>' +
+            '</div>';
+
+        document.body.appendChild(dim);
+        document.body.appendChild(ring);
+        document.body.appendChild(tag);
+        document.body.appendChild(card);
+        view.dim = dim;
+        view.ring = ring;
+        view.tag = tag;
+        view.card = card;
+
+        card.querySelector('#tut-back').addEventListener('click', () => go(view.index - 1));
+        card.querySelector('#tut-skip').addEventListener('click', () => close());
+        card.querySelector('#tut-main').addEventListener('click', onMain);
+    }
+
+    function onMain() {
+        const step = STEPS[view.index];
+        if (step.action && view.target && isVisible(view.target)) {
+            // Do the real action for the player. The listener on the target moves on.
+            view.target.click();
+            return;
+        }
+        if (view.index >= STEPS.length - 1) close();
+        else go(view.index + 1);
+    }
+
+    function detachTarget() {
+        if (view.target && view.targetListener) {
+            view.target.removeEventListener('click', view.targetListener, true);
+        }
+        view.target = null;
+        view.targetListener = null;
+    }
+
+    function place() {
+        if (!view.open) return;
+        const t = view.target;
+        const ring = view.ring;
+        if (!t || !isVisible(t)) {
+            ring.hidden = true;
+            view.tag.hidden = true;
+            view.dim.hidden = false;
+            return;
+        }
+        const r = t.getBoundingClientRect();
+        const pad = 6;
+        ring.hidden = false;
+        view.dim.hidden = true;
+        ring.style.left = (r.left - pad) + 'px';
+        ring.style.top = (r.top - pad) + 'px';
+        ring.style.width = (r.width + pad * 2) + 'px';
+        ring.style.height = (r.height + pad * 2) + 'px';
+
+        const step = STEPS[view.index];
+        if (step.action) {
+            view.tag.hidden = false;
+            view.tag.style.left = (r.left + r.width / 2) + 'px';
+            view.tag.style.top = Math.max(4, r.top - pad - 30) + 'px';
+        } else {
+            view.tag.hidden = true;
+        }
+    }
+
+    function render() {
+        const step = STEPS[view.index];
+        const card = view.card;
+        card.querySelector('#tut-step').textContent = 'Step ' + (view.index + 1) + ' of ' + STEPS.length;
+        card.querySelector('#tut-title').textContent = step.title;
+        card.querySelector('#tut-text').textContent = step.text;
+
+        detachTarget();
+        const target = step.target ? document.querySelector(step.target) : null;
+        view.target = target;
+        const live = isVisible(target);
+        const main = card.querySelector('#tut-main');
+        main.textContent = step.action && live ? 'Tap here' : (view.index >= STEPS.length - 1 ? 'Got it' : 'Next');
+        main.classList.toggle('tut-main-action', !!(step.action && live));
+
+        if (step.action && live) {
+            view.targetListener = () => {
+                setTimeout(() => {
+                    if (view.open && STEPS[view.index] === step) go(view.index + 1);
+                }, 0);
+            };
+            target.addEventListener('click', view.targetListener, true);
+        }
+
+        card.querySelector('#tut-back').disabled = view.index === 0;
+
+        const dots = card.querySelector('#tut-dots');
+        dots.innerHTML = '';
+        STEPS.forEach((s, i) => {
+            const li = document.createElement('li');
+            li.className = 'tut-dot' + (i === view.index ? ' tut-dot-on' : '') + (i < view.index ? ' tut-dot-done' : '');
+            if (i === view.index) li.setAttribute('aria-current', 'step');
+            li.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + s.title);
+            dots.appendChild(li);
+        });
+
+        if (live) {
+            const r = target.getBoundingClientRect();
+            const lowerThanCard = r.top > window.innerHeight * 0.45 || r.bottom < 0;
+            if (lowerThanCard || r.top < 0) {
+                target.scrollIntoView({ block: 'start', behavior: 'auto' });
+                window.scrollBy(0, -40);
+            }
+        }
+        place();
+        main.focus();
+    }
+
+    function go(i) {
+        if (i >= STEPS.length) {
+            close();
+            return;
+        }
+        view.index = clampIndex(i);
+        render();
+    }
+
+    function onKey(e) {
+        if (!view.open) return;
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            close();
+            return;
+        }
+        if (e.key !== 'Tab') return;
+        // Keep focus inside the card.
+        const items = Array.prototype.filter.call(
+            view.card.querySelectorAll('button'),
+            (b) => !b.disabled
+        );
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        const active = document.activeElement;
+        if (!view.card.contains(active)) {
+            e.preventDefault();
+            first.focus();
+        } else if (e.shiftKey && active === first) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && active === last) {
+            e.preventDefault();
+            first.focus();
+        }
+    }
+
+    function open(startAt) {
+        if (view.open) return;
+        if (!view.card) build();
+        view.open = true;
+        view.opener = document.activeElement;
+        view.index = clampIndex(startAt || 0);
+        view.card.hidden = false;
+        document.body.classList.add('tut-open');
+        document.addEventListener('keydown', onKey, true);
+        window.addEventListener('resize', place);
+        window.addEventListener('scroll', place, true);
+        view.timer = setInterval(place, 250); // targets move during deal animations
+        render();
+    }
+
+    function close() {
+        if (!view.open) return;
+        view.open = false;
+        detachTarget();
+        clearInterval(view.timer);
+        document.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('resize', place);
+        window.removeEventListener('scroll', place, true);
+        view.card.hidden = true;
+        view.ring.hidden = true;
+        view.tag.hidden = true;
+        view.dim.hidden = true;
+        document.body.classList.remove('tut-open');
+        markSeen(storage());
+        const back = view.opener && document.contains(view.opener) ? view.opener : document.getElementById('how-btn');
+        if (back && back.focus) back.focus();
+    }
+
+    function init() {
+        const how = document.getElementById('how-btn');
+        if (how) how.addEventListener('click', () => open(0));
+        if (shouldAutoStart(storage())) setTimeout(() => open(0), 400);
+    }
+
+    if (typeof document !== 'undefined') {
+        document.addEventListener('DOMContentLoaded', init);
+    }
+
+    return {
+        STORAGE_KEY,
+        STEPS,
+        countSentences,
+        clampIndex,
+        wasSeen,
+        markSeen,
+        shouldAutoStart,
+        open,
+        close,
+    };
+})();
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { Tutorial };
+}

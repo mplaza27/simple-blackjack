@@ -253,6 +253,20 @@ const Explain = (() => {
         };
     }
 
+    /** One short note about what the decision did to the spot's streak. */
+    function spotNote(info) {
+        if (!info || info.ignored) return '';
+        if (info.newlyMastered) return 'Spot mastered! Nice work.';
+        if (info.hint) return 'You used the hint, so this spot starts over.';
+        if (info.outcome === 'wrong') {
+            return info.lostMastery
+                ? 'This spot is no longer mastered. Get it right 3 times in a row.'
+                : 'Streak reset. Get it right 3 times in a row.';
+        }
+        if (info.outcome === 'also') return 'Also fine, so your spot streak stays.';
+        return 'Spot streak: ' + info.streakAfter + ' of ' + Progress.MASTERY_STREAK + '.';
+    }
+
     function isDoubleCell(cell) {
         // True when the plain 2-card table says Double for this cell.
         let row;
@@ -268,6 +282,7 @@ const Explain = (() => {
         isCloseCall,
         because,
         evaluate,
+        spotNote,
     };
 })();
 
