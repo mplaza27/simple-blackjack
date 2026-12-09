@@ -168,8 +168,8 @@ const Explain = (() => {
                 return 'The dealer is weak, and one card can give you a strong total. Double to win more.';
             }
             if (t <= 8) return 'You cannot bust, and this total is too weak to stand on. Hit.';
-            if (t === 9 && cell.col === '2') return 'A 2 is not weak enough to double against. You cannot bust, so just Hit.';
-            return 'The dealer is too strong to double against. You cannot bust, so just Hit.';
+                        if (cell.col === '10' || cell.col === 'A') return 'The dealer is too strong to double against. You cannot bust, so just Hit.';
+            return 'The dealer is not weak enough to double against. You cannot bust, so just Hit.';
         }
 
         if (cell.kind === 'soft') {
