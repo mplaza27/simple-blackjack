@@ -23,7 +23,7 @@ const Strategy = (() => {
         8:  { '2':'H','3':'H','4':'H','5':'H','6':'H','7':'H','8':'H','9':'H','10':'H','A':'H' },
         9:  { '2':'H','3':'D','4':'D','5':'D','6':'D','7':'H','8':'H','9':'H','10':'H','A':'H' },
         10: { '2':'D','3':'D','4':'D','5':'D','6':'D','7':'D','8':'D','9':'D','10':'H','A':'H' },
-        11: { '2':'D','3':'D','4':'D','5':'D','6':'D','7':'D','8':'D','9':'D','10':'D','A':'H' },
+        11: { '2':'D','3':'D','4':'D','5':'D','6':'D','7':'D','8':'D','9':'D','10':'D','A':'D' },
         12: { '2':'H','3':'H','4':'S','5':'S','6':'S','7':'H','8':'H','9':'H','10':'H','A':'H' },
         13: { '2':'S','3':'S','4':'S','5':'S','6':'S','7':'H','8':'H','9':'H','10':'H','A':'H' },
         14: { '2':'S','3':'S','4':'S','5':'S','6':'S','7':'H','8':'H','9':'H','10':'H','A':'H' },
@@ -71,6 +71,18 @@ const Strategy = (() => {
     };
 
     /**
+     * Fallback when the table says Double but doubling is not allowed.
+     * Soft 18 (A,7) vs 2-6 and soft 19 (A,8) vs 6 are "Ds": Stand if you
+     * cannot double. Every other Double falls back to Hit.
+     * softKey is the non-Ace value (2-9), or null for hard/pair hands.
+     */
+    function doubleFallback(softKey, dk) {
+        if (softKey === 7) return 'S';
+        if (softKey === 8 && dk === '6') return 'S';
+        return 'H';
+    }
+
+    /**
      * Normalize dealer upcard to lookup key.
      * Face cards (J/Q/K) map to '10', Ace to 'A'.
      */
@@ -110,7 +122,7 @@ const Strategy = (() => {
             const pairRow = PAIRS[rank];
             if (pairRow) {
                 let action = pairRow[dk];
-                if (action === 'D' && !canDouble) action = 'H';
+                if (action === 'D' && !canDouble) action = doubleFallback(null, dk);
                 return action;
             }
         }
@@ -121,7 +133,7 @@ const Strategy = (() => {
                 const softRow = SOFT[softKey];
                 if (softRow) {
                     let action = softRow[dk];
-                    if (action === 'D' && !canDouble) action = 'H';
+                    if (action === 'D' && !canDouble) action = doubleFallback(softKey, dk);
                     return action;
                 }
             }
@@ -135,7 +147,7 @@ const Strategy = (() => {
         const hardRow = HARD[total];
         if (hardRow) {
             let action = hardRow[dk];
-            if (action === 'D' && !canDouble) action = 'H';
+            if (action === 'D' && !canDouble) action = doubleFallback(null, dk);
             return action;
         }
 
@@ -184,8 +196,11 @@ const Strategy = (() => {
                     action = row ? row[dk] : 'H';
                 }
             }
-            // Downgrade Double to Hit if can't double (3+ cards)
-            if (action === 'D' && !canDouble) action = 'H';
+            // Downgrade Double if can't double (3+ cards)
+            if (action === 'D' && !canDouble) {
+                const sk = type === 'soft' ? hand.score() - 11 : null;
+                action = doubleFallback(sk, dk);
+            }
             counts[action] = (counts[action] || 0) + 1;
         }
 
@@ -358,6 +373,7 @@ const Strategy = (() => {
         ILLUSTRIOUS_18,
         dealerKey,
         handType,
+        doubleFallback,
         getOptimalAction,
         getOptimalActionName,
         getFrequencyBreakdown,

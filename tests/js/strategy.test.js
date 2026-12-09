@@ -37,9 +37,9 @@ describe('Hard total lookups', () => {
         expect(Strategy.getOptimalAction(hand, makeCard('10'))).toBe('H');
     });
 
-    it('hard 11 vs A = Hit (H17 rules)', () => {
+    it('hard 11 vs A = Double (H17 rules)', () => {
         const hand = makeHand(['5'], ['6']);
-        expect(Strategy.getOptimalAction(hand, makeCard('A'))).toBe('H');
+        expect(Strategy.getOptimalAction(hand, makeCard('A'))).toBe('D');
     });
 
     it('hard 12 vs 4 = Stand', () => {
@@ -192,6 +192,39 @@ describe('Pair split lookups', () => {
         for (const rank of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'A']) {
             expect(Strategy.getOptimalAction(hand, makeCard(rank))).toBe('S');
         }
+    });
+});
+
+describe('Double not allowed fallbacks', () => {
+    function threeCards(...ranks) {
+        const hand = new Hand();
+        for (const r of ranks) hand.addCard(new Card(r, '♠'));
+        return hand;
+    }
+
+    it('hard 11 with 3 cards (double not allowed) = Hit', () => {
+        expect(Strategy.getOptimalAction(threeCards('2', '3', '6'), makeCard('6'))).toBe('H');
+    });
+
+    it('soft 18 vs 5 with 3 cards = Stand (Ds)', () => {
+        // A + 2 + 5 = soft 18
+        expect(Strategy.getOptimalAction(threeCards('A', '2', '5'), makeCard('5'))).toBe('S');
+    });
+
+    it('soft 19 vs 6 with 3 cards = Stand (Ds)', () => {
+        // A + 3 + 5 = soft 19
+        expect(Strategy.getOptimalAction(threeCards('A', '3', '5'), makeCard('6'))).toBe('S');
+    });
+
+    it('soft 17 vs 5 with 3 cards = Hit', () => {
+        // A + 2 + 4 = soft 17
+        expect(Strategy.getOptimalAction(threeCards('A', '2', '4'), makeCard('5'))).toBe('H');
+    });
+
+    it('frequency breakdown uses the same fallback', () => {
+        const text = Strategy.getFrequencyBreakdown(threeCards('A', '2', '5'));
+        expect(text).not.toContain('Hit 50%');
+        expect(text).toContain('Stand');
     });
 });
 
