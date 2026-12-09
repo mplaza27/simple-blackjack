@@ -522,7 +522,7 @@ const UI = {
         }
         html += '<div class="coach-because">' + ev.because + '</div>';
         html += '<div class="coach-rule">' + breakdown + '</div>';
-        html += '<div class="coach-rule">Hint used: this spot\u2019s streak restarts.</div>';
+        if (ev.cell) html += '<div class="coach-rule">Hint used: this spot\u2019s streak restarts.</div>';
 
         // Count info
         if (counter) {

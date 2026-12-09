@@ -48,6 +48,15 @@ Tracks remaining work aligned with the PRD. Updated 2026-03-19.
 
 ---
 
+### Phase 8: Learning Progress
+- [x] Pure progress logic (`progress.js`): cells, mastery, streaks, levels, persistence with corruption handling
+- [x] Progress bar, rank, streak, heat map, level list, level-up banner, reset with confirm
+- [x] Close calls with "Also fine" and Why cards (`explain.js`), one-line "because" per decision
+- [x] Drill targets weak cells of unlocked levels, shows level goals, has Surrender
+- [x] Landing tutorial (`tutorial.js`), "How it works" button, first-visit memory
+- [x] Fix hard 11 vs A (H17 = Double); Stand fallback for soft 18/19 when doubling is not allowed
+- [x] Unit tests: progress, explain, tutorial
+
 ## Remaining
 
 ### Polish
@@ -56,12 +65,14 @@ Tracks remaining work aligned with the PRD. Updated 2026-03-19.
 - [ ] Sound effects (8-bit card deal, win/lose)
 - [ ] Chip stack visual for bankroll
 - [ ] Shuffling indicator animation
-- [ ] localStorage for persisting stats across sessions
+- [ ] localStorage for persisting accuracy stats across sessions (learning progress is done)
 
 ### Testing
 - [ ] JS unit tests for split/insurance/surrender/drill
 - [ ] Playwright E2E for advanced actions
 - [ ] Playwright E2E for drill mode
+- [ ] Playwright E2E for tutorial and progress bar (only a manual browser smoke test was done)
+- [ ] Review `ILLUSTRIOUS_18` data: negative-index entries (#14-#18) and #15/#16 have inverted defaults
 - [ ] Mobile viewport E2E test
 - [ ] Cross-browser testing
 - [ ] Visual regression baselines

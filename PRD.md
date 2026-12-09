@@ -462,11 +462,18 @@ Each phase is complete when:
 - GitHub Pages: https://mplaza27.github.io/simple-blackjack/
 - CI/CD: GitHub Actions deploys `static/` on push to main
 
+### Phase 8: Learning Progress, Tutorial and Close Calls
+- **Progress bar**: 280 strategy cells (hard 8-17, soft A2-A9, pairs 2s-As, each vs dealer 2-A). A cell is mastered after 3 correct decisions in a row with no hint. A wrong move or a revealed hint resets its streak. Overall % = mastered / 280. Shown as `role="progressbar"` with a rank name (Rookie, Regular, Sharp, Card Sharp, Pro, Master), a streak counter and a heat map (icons plus colour). Stored in localStorage (`bj-learn-progress-v1`).
+- **Levels**: 1 Stiff Hands (hard 12-17), 2 Soft Hands, 3 Pairs, 4 Doubles (hard 8 and below, 9, 10, 11), 5 Count Basics (5 correct count checks). The next level opens at 90% of the current one. Drill draws weak cells from unlocked levels and shows the level goals.
+- **Close calls**: a curated list of near-equal or rule-dependent spots. The alternative is "Also fine" (never wrong, never resets the streak) and a short Why card follows. Every decision gets a one-line "because".
+- **Tutorial**: 5-step spotlight walkthrough, auto-starts on the first visit, reopen with "How it works".
+- Hard 11 vs Ace is Double (H17). Soft 18 (A,7) vs 2-6 and soft 19 vs 6 Stand when doubling is not allowed.
+
 ### Remaining Polish
 - Responsive layout (mobile/tablet breakpoints)
 - Touch targets >= 44px on mobile
 - Sound effects (8-bit)
-- localStorage for persisting stats
+- localStorage for persisting accuracy stats (learning progress is already persisted)
 - Additional unit tests for split/insurance/drill
 - Playwright E2E tests
 - Cross-browser testing

@@ -71,7 +71,8 @@ Three lookups keyed by dealer upcard (2–A):
 2. **Soft totals** (A,2 through A,9): Hit / Stand / Double
 3. **Pairs** (2,2 through A,A): Split / Hit / Stand / Double
 
-Rules: 6-deck, dealer hits soft 17 (H17), double after split allowed.
+Rules: 6-deck, dealer hits soft 17 (H17), double after split allowed, late surrender.
+Hard 11 vs Ace is Double. When doubling is not allowed: Hit, except soft 18 vs 2-6 and soft 19 vs 6 (Stand).
 
 ### Best Move Hint
 - The optimal action is computed but **hidden by default**.
@@ -119,6 +120,21 @@ Rules: 6-deck, dealer hits soft 17 (H17), double after split allowed.
 
 ---
 
+## Learning Progress
+
+- **Cells**: hard 8-17 (8 = "8 or less"), soft A2-A9, pairs (tens grouped) x dealer 2-A = 280. Hands outside the chart (hard 18+, soft 21) are not tracked.
+- **Mastered**: 3 correct decisions in a row with no hint. Wrong move or revealed hint (Coach) resets the cell streak. "Also fine" changes nothing.
+- **Judging**: always use `Explain.evaluate(hand, upcard, action, {canDouble, canSurrender})`. It returns `best | also | wrong`, the `because` line and the Why card. Do not re-implement close-call logic.
+- **Close calls** live in `Explain.CLOSE_CALLS`. Texts are qualitative and at most two short sentences. No invented numbers. Add a unit test when you add one.
+- **Surrender** is the best play (when offered, first two cards) at hard 15 vs 10/A, 16 vs 9/10/A and 17 vs A; Hit/Stand stays "also fine". `Strategy.getOptimalAction` is unchanged (no-surrender chart).
+- **Levels**: 1 hard 12-17, 2 soft, 3 pairs, 4 hard 8-and-below/9/10/11, 5 count checks. Next level at 90%. Unlocks are sticky.
+- **Storage**: `bj-learn-progress-v1` (progress), `bj-learn-tutorial-v1` (tutorial seen). Corrupt data gives fresh progress.
+- **Realism**: in Play, the hint stays hidden and progress updates in the background. Drill shows the level goals.
+
+## Tutorial
+
+`tutorial.js` shows 5 steps with a glowing ring on the real element. Escape skips. Reduced motion uses a static thick outline. Every text block is at most two short sentences (tested).
+
 ## Drill Mode
 
 Quick-fire strategy quiz, no full game:
@@ -143,7 +159,11 @@ simple-blackjack/
 │       ├── strategy.js      # Basic strategy lookup tables
 │       ├── counting.js      # Hi-Lo running/true count
 │       ├── payout.js        # Bet resolution logic
-│       ├── drill.js         # Drill mode logic
+│       ├── drill.js         # Drill mode logic (targets weak cells)
+│       ├── progress.js      # Learning progress: cells, mastery, levels, persistence (pure)
+│       ├── explain.js       # Close calls, "because" lines, evaluate() (pure)
+│       ├── progress-ui.js   # Progress bar, heat map, level-up banner, Why card
+│       ├── tutorial.js      # Landing tutorial (spotlight walkthrough)
 │       ├── ui.js            # DOM rendering, animations
 │       └── app.js           # Entry point, event wiring
 ├── tests/
@@ -163,7 +183,7 @@ simple-blackjack/
 - All game logic in vanilla JS under `static/js/`.
 - Python is dev-only: strategy table validation, fixture generation.
 - All game state managed client-side; no server at runtime.
-- Tests: JS unit (~40), pytest (~5), Playwright E2E (~25), visual regression (~8).
+- Tests: JS unit (vitest, ~210), pytest (7). Playwright E2E is not set up yet.
 
 ### Running Tests
 
