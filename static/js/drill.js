@@ -12,6 +12,8 @@ if (typeof require !== 'undefined') {
         const strat = require('./strategy.js');
         globalThis.Strategy = strat.Strategy;
     }
+    if (typeof Progress === 'undefined') globalThis.Progress = require('./progress.js').Progress;
+    if (typeof Explain === 'undefined') globalThis.Explain = require('./explain.js').Explain;
 }
 
 class DrillMode {
@@ -33,9 +35,9 @@ class DrillMode {
         this.history = []; // last N drills for weak spot detection
     }
 
-    start() {
+    start(progressState) {
         this.active = true;
-        this.generateHand();
+        this.generateHand(progressState);
     }
 
     stop() {
@@ -45,7 +47,57 @@ class DrillMode {
         this.currentOptimal = null;
     }
 
-    generateHand() {
+    /**
+     * Build the next drill hand. With a progress state it targets weak cells
+     * of unlocked levels; without one it is fully random.
+     */
+    generateHand(progressState, rng) {
+        if (progressState) {
+            const cell = Progress.pickDrillCell(progressState, rng);
+            this.generateForCell(cell, rng);
+            return;
+        }
+        this.generateRandomHand();
+    }
+
+    /** Build a hand + dealer upcard that lands on the given strategy cell. */
+    generateForCell(cell, rng) {
+        const random = rng || Math.random;
+        const SUITS = ['\u2660', '\u2665', '\u2666', '\u2663'];
+        const pick = (list) => list[Math.floor(random() * list.length)];
+        const tens = ['10', 'J', 'Q', 'K'];
+        const rankOf = (v) => (v === 10 ? pick(tens) : String(v));
+        const hand = new Hand();
+
+        if (cell.kind === 'hard') {
+            const total = cell.row === 8 ? pick([5, 6, 7, 8]) : cell.row;
+            const options = [];
+            for (let r1 = 2; r1 <= 10; r1++) {
+                const r2 = total - r1;
+                if (r2 >= 2 && r2 <= 10 && r1 !== r2) options.push(r1);
+            }
+            const r1 = pick(options);
+            hand.addCard(new Card(rankOf(r1), pick(SUITS)));
+            hand.addCard(new Card(rankOf(total - r1), pick(SUITS)));
+            this.currentHandType = 'hard';
+        } else if (cell.kind === 'soft') {
+            hand.addCard(new Card('A', pick(SUITS)));
+            hand.addCard(new Card(String(cell.row), pick(SUITS)));
+            this.currentHandType = 'soft';
+        } else {
+            const rank = cell.row === '10' ? pick(tens) : cell.row;
+            hand.addCard(new Card(rank, SUITS[0]));
+            hand.addCard(new Card(rank, SUITS[1]));
+            this.currentHandType = 'pair';
+        }
+
+        const dealerRank = cell.col === '10' ? pick(tens) : cell.col;
+        this.currentDealerUpcard = new Card(dealerRank, pick(SUITS));
+        this.currentHand = hand;
+        this.currentOptimal = Strategy.getOptimalAction(hand, this.currentDealerUpcard);
+    }
+
+    generateRandomHand() {
         const SUITS = ['\u2660', '\u2665', '\u2666', '\u2663'];
         const randomSuit = () => SUITS[Math.floor(Math.random() * 4)];
         const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
@@ -88,27 +140,21 @@ class DrillMode {
         this.currentOptimal = Strategy.getOptimalAction(hand, this.currentDealerUpcard);
     }
 
-    /** Player submits an action. Returns { correct, optimal, isClose, breakdown } */
+    /**
+     * Player submits an action. Returns
+     * { correct, isClose, status, optimal, because, card, key, playerAction }.
+     * status: 'best' | 'also' (close-call alternative) | 'wrong'.
+     * "Also fine" counts as correct for accuracy.
+     */
     answer(actionCode) {
         if (!this.currentHand || !this.currentOptimal) return null;
 
-        const wasCorrect = actionCode === this.currentOptimal;
-        const optimalName = Strategy.ACTION_NAMES[this.currentOptimal];
-        const playerName = Strategy.ACTION_NAMES[actionCode];
-        const breakdown = Strategy.getFrequencyBreakdown(this.currentHand);
+        const ev = Explain.evaluate(this.currentHand, this.currentDealerUpcard, actionCode, {
+            canDouble: true,
+            canSurrender: true,
+        });
+        const countAsCorrect = ev.status !== 'wrong';
 
-        // Check close call
-        let isClose = false;
-        if (!wasCorrect && breakdown) {
-            const match = breakdown.match(new RegExp(playerName + '\\s+(\\d+)%'));
-            if (match && parseInt(match[1], 10) >= 40) {
-                isClose = true;
-            }
-        }
-
-        const countAsCorrect = wasCorrect || isClose;
-
-        // Record stats
         this.stats.total++;
         if (countAsCorrect) this.stats.correct++;
 
@@ -122,15 +168,19 @@ class DrillMode {
             handType: this.currentHandType,
             correct: countAsCorrect,
             playerAction: actionCode,
-            optimalAction: this.currentOptimal,
+            optimalAction: ev.best,
         });
 
         return {
-            correct: wasCorrect,
-            isClose: isClose,
-            optimal: optimalName,
-            breakdown: breakdown,
-            playerAction: playerName,
+            correct: ev.status === 'best',
+            isClose: ev.status === 'also',
+            status: ev.status,
+            optimal: ev.bestName,
+            because: ev.because,
+            card: ev.card,
+            alsoFine: ev.alsoFine.map((a) => Explain.ACTION_NAMES[a]),
+            key: ev.key,
+            playerAction: Explain.ACTION_NAMES[actionCode] || actionCode,
         };
     }
 
