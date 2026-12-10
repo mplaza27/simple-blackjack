@@ -8,6 +8,11 @@ const ProgressUI = {
     el: {},
     _bannerTimer: null,
     _chartOpen: false,
+    _release: null,
+    _opener: null,
+    _onKey: null,
+    _downOnBackdrop: false,
+    _scrollSaved: null,
 
     init() {
         const $ = (id) => document.getElementById(id);
@@ -21,6 +26,7 @@ const ProgressUI = {
             text: $('progress-text'),
             chartBtn: $('chart-toggle-btn'),
             chart: $('progress-chart'),
+            chartClose: $('chart-close-btn'),
             heat: $('heat-map'),
             levels: $('level-list'),
             resetBtn: $('reset-progress-btn'),
@@ -29,6 +35,21 @@ const ProgressUI = {
             drillLevels: $('drill-levels'),
         };
         this._chartOpen = false;
+        this._release = null;
+        // Outside click or tap: the press and the release must both land on the
+        // backdrop itself, so a drag that ends there does not close the chart.
+        this._downOnBackdrop = false;
+        if (this.el.chart) {
+            this.el.chart.addEventListener('pointerdown', (ev) => {
+                this._downOnBackdrop = ev.target === this.el.chart;
+            });
+            this.el.chart.addEventListener('pointerup', (ev) => {
+                const both = this._downOnBackdrop && ev.target === this.el.chart;
+                this._downOnBackdrop = false;
+                if (both) this.closeChart();
+            });
+        }
+        if (this.el.chartClose) this.el.chartClose.addEventListener('click', () => this.closeChart());
     },
 
     /** Update bar, rank, level and streak. Rebuild the chart if it is open. */
@@ -53,11 +74,86 @@ const ProgressUI = {
     },
 
     toggleChart(state) {
-        this._chartOpen = !this._chartOpen;
+        if (this._chartOpen) this.closeChart();
+        else this.openChart(state);
+    },
+
+    /** Open the chart as a modal. Everything behind it goes inert. */
+    openChart(state) {
         const e = this.el;
-        e.chart.hidden = !this._chartOpen;
-        e.chartBtn.setAttribute('aria-expanded', String(this._chartOpen));
-        if (this._chartOpen) this.renderChart(state);
+        if (this._chartOpen || !e.chart) return;
+        if (typeof document !== 'undefined' && document.body.classList.contains('tut-open')) return;
+        this._chartOpen = true;
+        this._opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : e.chartBtn;
+        this.renderChart(state);
+        e.chart.hidden = false;
+        e.chartBtn.setAttribute('aria-expanded', 'true');
+        this._release = Inert.lock([e.chart]);
+        this._lockScroll();
+        this._onKey = (ev) => this._handleKey(ev);
+        document.addEventListener('keydown', this._onKey, true);
+        e.chart.querySelector('.chart-sheet').scrollTop = 0;
+        e.chartClose.focus();
+    },
+
+    /** Close the chart, restore the page and return focus to the opener. */
+    closeChart(opts) {
+        const e = this.el;
+        if (!this._chartOpen) return;
+        this._chartOpen = false;
+        e.chart.hidden = true;
+        e.chartBtn.setAttribute('aria-expanded', 'false');
+        if (this._release) this._release();
+        this._release = null;
+        this._unlockScroll();
+        document.removeEventListener('keydown', this._onKey, true);
+        this._onKey = null;
+        this.showResetConfirm(false);
+        const back = this._opener && document.contains(this._opener) ? this._opener : e.chartBtn;
+        this._opener = null;
+        if (!(opts && opts.restoreFocus === false) && back && back.focus) back.focus();
+    },
+
+    /** Stop the page behind the sheet from scrolling. Restored on close. */
+    _lockScroll() {
+        const root = document.documentElement;
+        this._scrollSaved = { body: document.body.style.overflow, root: root.style.overflow };
+        document.body.style.overflow = 'hidden';
+        root.style.overflow = 'hidden';
+    },
+
+    _unlockScroll() {
+        if (!this._scrollSaved) return;
+        document.body.style.overflow = this._scrollSaved.body;
+        document.documentElement.style.overflow = this._scrollSaved.root;
+        this._scrollSaved = null;
+    },
+
+    _handleKey(ev) {
+        if (!this._chartOpen) return;
+        if (ev.key === 'Escape') {
+            ev.preventDefault();
+            this.closeChart();
+            return;
+        }
+        if (ev.key !== 'Tab') return;
+        // Keep Tab inside the dialog.
+        const items = Array.prototype.filter.call(
+            this.el.chart.querySelectorAll('button'),
+            (b) => !b.disabled && !b.closest('[hidden]')
+        );
+        if (!items.length) return;
+        const at = items.indexOf(document.activeElement);
+        if (ev.shiftKey && at <= 0) {
+            ev.preventDefault();
+            items[items.length - 1].focus();
+        } else if (!ev.shiftKey && at === items.length - 1) {
+            ev.preventDefault();
+            items[0].focus();
+        } else if (at === -1) {
+            ev.preventDefault();
+            items[0].focus();
+        }
     },
 
     _levelRowText(lv) {

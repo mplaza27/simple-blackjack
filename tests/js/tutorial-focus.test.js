@@ -1,7 +1,7 @@
 /**
  * The tutorial's Tab handling, driven with real keydown events in jsdom.
- * The card is the last node in <body> and the spotlighted target sits earlier,
- * so the browser's own order would skip the target. Forward Tab must reach it.
+ * The rest of the page is inert while the tutorial is open, so Tab only
+ * cycles through the card's own buttons.
  */
 import { describe, it, expect } from 'vitest';
 import { bootPage } from './helpers/page.js';
@@ -27,14 +27,12 @@ describe('nextTabStop (pure)', () => {
 });
 
 describe('Tab in the open tutorial (real page)', () => {
-    async function openAtCoachStep() {
+    async function openAtStep(n) {
         const p = await bootPage([], 0, { deal: false });
-        const { window } = p;
         // jsdom has no layout: give every element a size so the target counts as visible.
-        window.Element.prototype.getBoundingClientRect = () => ({ top: 100, bottom: 130, left: 10, right: 110, width: 100, height: 30 });
-        window.Element.prototype.scrollIntoView = () => {};
-        p.$('hint-btn').style.display = ''; // Coach is only shown mid-hand
-        window.eval('Tutorial.open(2)'); // step 3: the Coach button is the target
+        p.window.Element.prototype.getBoundingClientRect = () => ({ top: 100, bottom: 130, left: 10, right: 110, width: 100, height: 30 });
+        p.window.Element.prototype.scrollIntoView = () => {};
+        p.window.eval('Tutorial.open(' + n + ')');
         return p;
     }
     const tab = (p, shiftKey = false) => {
@@ -43,29 +41,37 @@ describe('Tab in the open tutorial (real page)', () => {
         return e;
     };
 
-    it('forward Tab walks main, back, skip, then the Coach button, then wraps to main', async () => {
-        const p = await openAtCoachStep();
+    it('forward Tab cycles Skip, Back, Next inside the card and never leaves it', async () => {
+        const p = await openAtStep(2);
         const doc = p.window.document;
         const seen = [doc.activeElement.id];
         for (let i = 0; i < 4; i++) {
             const e = tab(p);
-            expect(e.defaultPrevented).toBe(true); // focus never leaves for the page or the browser
+            expect(e.defaultPrevented).toBe(true);
             seen.push(doc.activeElement.id);
         }
-        expect(seen).toEqual(['tut-main', 'tut-back', 'tut-skip', 'hint-btn', 'tut-main']);
+        // DOM order in the card: Skip, Back, Next
+        expect(seen).toEqual(['tut-main', 'tut-skip', 'tut-back', 'tut-main', 'tut-skip']);
     });
 
-    it('Shift+Tab from the first button reaches the Coach button, and back again', async () => {
-        const p = await openAtCoachStep();
+    it('Shift+Tab from Next goes to Back', async () => {
+        const p = await openAtStep(2);
+        tab(p, true);
+        expect(p.window.document.activeElement.id).toBe('tut-back');
+    });
+
+    it('on the first step Back is disabled and Tab skips it', async () => {
+        const p = await openAtStep(0);
         const doc = p.window.document;
-        tab(p, true);
-        expect(doc.activeElement.id).toBe('hint-btn');
-        tab(p, true);
+        expect(p.$('tut-back').disabled).toBe(true);
+        tab(p);
         expect(doc.activeElement.id).toBe('tut-skip');
+        tab(p);
+        expect(doc.activeElement.id).toBe('tut-main');
     });
 
     it('Escape still skips and closes the tutorial', async () => {
-        const p = await openAtCoachStep();
+        const p = await openAtStep(2);
         const e = new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
         p.window.document.dispatchEvent(e);
         expect(p.$('tut-main').closest('.tut-card').hidden).toBe(true);

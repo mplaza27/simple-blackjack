@@ -44,8 +44,10 @@ export async function bootPage(stack, bet100s = 0, opts = {}) {
     const { window } = dom;
     await waitFor(() => window.document.readyState === 'complete', 'page load');
 
-    // Tutorial already seen, and no animation waits.
-    window.localStorage.setItem('bj-learn-tutorial-v1', 'done');
+    // Tutorial already seen (unless freshTutorial), and no animation waits.
+    // opts.storage presets more localStorage keys before the page starts.
+    if (!opts.freshTutorial) window.localStorage.setItem('bj-learn-tutorial-v1', 'done');
+    for (const [k, v] of Object.entries(opts.storage || {})) window.localStorage.setItem(k, v);
     window.setTimeout = (fn, ms, ...args) => setTimeout(fn, 0, ...args);
     window.__stack = stack;
 
