@@ -6,7 +6,7 @@
  *   Drill and the progress bar all read this one result, so they cannot
  *   disagree.
  * - because(): one line saying why the best play is the best play.
- * - contextFor(): what the player may do right now (double, surrender).
+ * - contextFor(): what the player may do right now (double, split, surrender).
  *
  * Close-call data lives in closecalls.js. Rules of this table: 6 decks,
  * dealer hits soft 17, double after split, late surrender. Texts are
@@ -42,6 +42,8 @@ const Explain = (() => {
      * and the action buttons, so they all use the same rules.
      * doubleBlock says why doubling is off: 'cards' (not the first two cards)
      * or 'chips' (not enough chips), or null when doubling is allowed.
+     * canSplit is the same rule the Split button uses: a pair, fewer than 3
+     * hands and enough chips for another bet.
      */
     function contextFor(game) {
         const hand = game.playerHand;
@@ -50,6 +52,8 @@ const Explain = (() => {
         return {
             canDouble: twoCards && enoughChips,
             doubleBlock: !twoCards ? 'cards' : (!enoughChips ? 'chips' : null),
+            canSplit: !!hand && hand.isPair() && game.playerHands.length < 3 &&
+                game.bankroll >= game.bet + game.bets.reduce((sum, b) => sum + b, 0),
             canSurrender: twoCards && game.playerHands.length === 1,
         };
     }
@@ -70,11 +74,13 @@ const Explain = (() => {
     /**
      * One short "because" for the best play.
      * dk: the dealer upcard key ('2'..'10', 'A').
-     * block: why a table Double became Hit or Stand: 'cards', 'chips' or null.
+     * block: why a table Double or Split became Hit or Stand:
+     * 'cards', 'chips', 'split' or null.
      */
     function because(cell, best, block, hand, dk) {
         if (block) {
             const verb = best === 'S' ? 'Stand' : 'Hit';
+            if (block === 'split') return 'You cannot split this hand now. ' + verb + ' instead.';
             if (block === 'chips') return 'You do not have enough chips to double. ' + verb + ' instead.';
             return 'You can only double on your first two cards. ' + verb + ' instead.';
         }
@@ -149,14 +155,24 @@ const Explain = (() => {
      * Judge an action. Pass action null to ask only for the best play.
      * ctx.canDouble === false means doubling is not allowed (3+ cards or chips).
      * ctx.doubleBlock is 'cards' or 'chips' and picks the reason text.
+     * ctx.canSplit === false means a pair cannot be split (3 hands or chips).
      * ctx.canSurrender === true means late surrender is available.
+     *
+     * key is the strategy cell this decision may score, or null when it must
+     * not score: a blocked Double or Split, or a surrender spot where
+     * surrender is not offered. The player did not get to play the cell's
+     * own play there, so it earns no credit and costs nothing.
      */
     function evaluate(hand, dealerUpcard, action, ctx) {
         const c = ctx || {};
-        const cell = Progress.cellOf(hand, dealerUpcard);
         const dk = Strategy.dealerKey(dealerUpcard);
-        let tableBest = Strategy.getOptimalAction(hand, dealerUpcard);
-        let block = null;
+        const pairBest = Strategy.getOptimalAction(hand, dealerUpcard);
+        // A pair that cannot be split is played as its hard or soft total.
+        const splitBlocked = c.canSplit === false && pairBest === 'P';
+        const lookup = splitBlocked ? { noSplit: true } : undefined;
+        const cell = Progress.cellOf(hand, dealerUpcard, lookup);
+        let tableBest = splitBlocked ? Strategy.getOptimalAction(hand, dealerUpcard, lookup) : pairBest;
+        let block = splitBlocked ? 'split' : null;
         if (tableBest === 'D' && c.canDouble === false) {
             tableBest = Strategy.doubleFallback(cell && cell.kind === 'soft' ? cell.row : null, dk);
             block = c.doubleBlock === 'chips' && hand.cards.length === 2 ? 'chips' : 'cards';
@@ -177,13 +193,17 @@ const Explain = (() => {
             }
         }
 
+        const doubleBlocked = block === 'cards' || block === 'chips';
+        const surrenderMissed = !!cc && !!cc.surrender && best !== 'R';
+        const scored = !!cell && !splitBlocked && !doubleBlocked && !surrenderMissed;
+
         let status = 'wrong';
         if (action === best) status = 'best';
         else if (alsoFine.indexOf(action) >= 0) status = 'also';
 
         return {
             cell,
-            key: cell ? cell.key : null,
+            key: scored ? cell.key : null,
             best,
             bestName: ACTION_NAMES[best],
             alsoFine,

@@ -44,6 +44,8 @@ const Tutorial = (() => {
             title: 'Where to go next',
             text: 'Use Drill for weak spots and Summary for misses. Count checks pop up as you play.',
             target: '.mode-buttons',
+            // Drill and Summary are hidden while a hand is in progress.
+            waitText: 'Finish this hand first. Then Drill and Summary show up.',
             button: 'Got it',
         },
     ];
@@ -205,6 +207,12 @@ const Tutorial = (() => {
         const t = view.target;
         const ring = view.ring;
         const card = view.card;
+        const step0 = STEPS[view.index];
+        if (step0.waitText) {
+            const textEl = card.querySelector('#tut-text');
+            const want = isVisible(t) ? step0.text : step0.waitText;
+            if (textEl.textContent !== want) textEl.textContent = want;
+        }
         if (!t || !isVisible(t)) {
             view.wasVisible = false;
             ring.hidden = true;

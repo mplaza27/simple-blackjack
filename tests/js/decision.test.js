@@ -6,6 +6,8 @@ import { Game, GameState } from '../../static/js/game.js';
 import { Progress } from '../../static/js/progress.js';
 import { Explain } from '../../static/js/explain.js';
 import { Decision } from '../../static/js/decision.js';
+import { Hand } from '../../static/js/hand.js';
+import { Strategy } from '../../static/js/strategy.js';
 
 function riggedShoe(cards) {
     const shoe = new Shoe(1);
@@ -198,7 +200,7 @@ describe('only player actions are scored', () => {
 describe('what the player may do', () => {
     it('contextFor: two cards, enough chips', () => {
         const game = dealt(['10', '6'], '10', '7', []);
-        expect(Explain.contextFor(game)).toEqual({ canDouble: true, doubleBlock: null, canSurrender: true });
+        expect(Explain.contextFor(game)).toEqual({ canDouble: true, doubleBlock: null, canSplit: false, canSurrender: true });
     });
 
     it('contextFor: not enough chips blocks doubling with a chips reason', () => {
@@ -328,5 +330,226 @@ describe('app wiring (source checks)', () => {
         before('decision.js', 'app.js');
         before('progress.js', 'ui.js');
         before('ui.js', 'app.js');
+    });
+});
+
+describe('blocked plays earn and cost nothing (the credited key)', () => {
+    const hand3 = (...ranks) => {
+        const h = new Hand();
+        for (const r of ranks) h.addCard(new Card(r, '♠'));
+        return h;
+    };
+    const up = (r) => new Card(r, '♥');
+
+    it('soft 16 vs 5 with 3 cards: Hit is best but credits no cell', () => {
+        const game = dealt(['A', '2'], '5', '10', ['3']);
+        const s = session(game);
+        s.sync();
+        game.hit(); // A,2,3 = soft 16
+        s.sync();
+        const r = s.act('H');
+        expect(r.judged.ev.status).toBe('best');
+        expect(r.judged.ev.key).toBeNull();
+        expect(s.progress.cells).toEqual({});
+    });
+
+    it('hard 10 with 3 cards: Hit is best but credits no cell', () => {
+        const game = dealt(['2', '3'], '6', '10', ['5']);
+        const s = session(game);
+        s.sync();
+        game.hit(); // 2,3,5 = hard 10
+        s.sync();
+        const r = s.act('H');
+        expect(r.judged.ev.best).toBe('H');
+        expect(r.judged.ev.key).toBeNull();
+        expect(s.progress.cells).toEqual({});
+    });
+
+    it('a wrong play on a blocked Double does not touch an earned cell', () => {
+        const game = dealt(['2', '3'], '6', '10', ['6']);
+        const s = session(game);
+        s.sync();
+        game.hit(); // 2,3,6 = hard 11, 3 cards
+        s.sync();
+        const r = s.act('S'); // Stand on 11: wrong, but the Double was never available
+        expect(r.judged.ev.status).toBe('wrong');
+        expect(r.judged.ev.key).toBeNull();
+        expect(s.progress.cells).toEqual({});
+    });
+
+    it('a player who cannot afford a double never masters the double cell by hitting', () => {
+        for (let i = 0; i < 3; i++) {
+            const game = dealt(['5', '6'], '6', '10', [], 10, 15);
+            expect(Explain.contextFor(game).canDouble).toBe(false);
+            expect(Explain.contextFor(game).doubleBlock).toBe('chips');
+            const ev = Explain.evaluate(game.playerHand, game.dealerUpcard(), 'H', Explain.contextFor(game));
+            expect(ev.status).toBe('best');
+            expect(ev.key).toBeNull();
+        }
+        // The same hand with chips scores the Double cell
+        const rich = dealt(['5', '6'], '6', '10', [], 10, 1000);
+        const ev = Explain.evaluate(rich.playerHand, rich.dealerUpcard(), 'D', Explain.contextFor(rich));
+        expect(ev.key).toBe('hard:11:4-6');
+    });
+
+    it('hard 17 vs A with 3 cards does not credit the surrender cell', () => {
+        const ev = Explain.evaluate(hand3('5', '5', '7'), up('A'), 'S', { canDouble: false, canSurrender: false });
+        expect(ev.status).toBe('best');
+        expect(ev.key).toBeNull();
+        const two = Explain.evaluate(hand3('10', '7'), up('A'), 'R', { canDouble: true, canSurrender: true });
+        expect(two.key).toBe('hard:17:A');
+    });
+
+    it('a plain 3-card play that has a real chart cell still scores', () => {
+        const ev = Explain.evaluate(hand3('5', '4', '3'), up('6'), 'S', { canDouble: false, canSurrender: false });
+        expect(ev.key).toBe('hard:12:5-6');
+        expect(ev.status).toBe('best');
+    });
+});
+
+describe('Split that is not available', () => {
+    const up = (r) => new Card(r, '♥');
+    const pair = (r) => {
+        const h = new Hand();
+        h.addCard(new Card(r, '♠'));
+        h.addCard(new Card(r, '♦'));
+        return h;
+    };
+
+    it('contextFor says no split when chips are short', () => {
+        const game = dealt(['8', '8'], '6', '10', [], 10, 15);
+        expect(Explain.contextFor(game).canSplit).toBe(false);
+        const rich = dealt(['8', '8'], '6', '10', [], 10, 1000);
+        expect(Explain.contextFor(rich).canSplit).toBe(true);
+    });
+
+    it('contextFor says no split at 3 hands, and for a non-pair', () => {
+        const h = pair('8');
+        const full = { playerHand: h, playerHands: [h, h, h], bankroll: 1000, bet: 10, bets: [10, 10, 10] };
+        expect(Explain.contextFor(full).canSplit).toBe(false);
+        const two = { playerHand: h, playerHands: [h, h], bankroll: 1000, bet: 10, bets: [10, 10] };
+        expect(Explain.contextFor(two).canSplit).toBe(true);
+        const x = new Hand();
+        x.addCard(new Card('10', '♠'));
+        x.addCard(new Card('6', '♠'));
+        const nonPair = { playerHand: x, playerHands: [x], bankroll: 1000, bet: 10, bets: [10] };
+        expect(Explain.contextFor(nonPair).canSplit).toBe(false);
+    });
+
+    it('8,8 vs 6 with no split: Stand is best, nothing is scored, an earned cell is untouched', () => {
+        const game = dealt(['8', '8'], '6', '10', [], 10, 15);
+        const s = session(game);
+        s.sync();
+        const r = s.act('S');
+        expect(r.judged.ev.best).toBe('S');
+        expect(r.judged.ev.status).toBe('best');
+        expect(r.judged.ev.key).toBeNull();
+        expect(r.judged.ev.because).toMatch(/cannot split/);
+        expect(s.progress.cells).toEqual({});
+    });
+
+    it('a play other than the fallback is wrong for the table but never resets the pair cell', () => {
+        // Earn the pair cell first, then play badly on a spot where Split is blocked.
+        let progress = Progress.fresh();
+        for (let i = 0; i < Progress.MASTERY_STREAK; i++) {
+            progress = Progress.recordDecision(progress, 'pair:8:4-6', 'best', { hint: false }).state;
+        }
+        expect(Progress.isMastered(progress, 'pair:8:4-6')).toBe(true);
+        const game = dealt(['8', '8'], '6', '10', [], 10, 15);
+        const ev = Explain.evaluate(game.playerHand, game.dealerUpcard(), 'H', Explain.contextFor(game));
+        expect(ev.status).toBe('wrong'); // Stand is the play, so Hit is a real mistake
+        expect(ev.key).toBeNull();
+        const after = Progress.recordDecision(progress, ev.key, ev.status, { hint: false });
+        expect(after.info.ignored).toBe(true);
+        expect(after.state.cells['pair:8:4-6'].r || 0).toBe(0);
+        expect(Progress.isMastered(after.state, 'pair:8:4-6')).toBe(true);
+    });
+
+    it('a pair that cannot split is played as its total, 2,2 and A,A included', () => {
+        const noSplit = { canDouble: true, canSplit: false, canSurrender: false };
+        expect(Explain.evaluate(pair('2'), up('5'), 'H', noSplit).best).toBe('H');
+        expect(Explain.evaluate(pair('A'), up('6'), 'H', noSplit).best).toBe('H');
+        expect(Explain.evaluate(pair('8'), up('6'), 'S', noSplit).best).toBe('S');
+        expect(Explain.evaluate(pair('2'), up('5'), 'P', noSplit).status).toBe('wrong');
+    });
+
+    it('8,8 vs 10 with no split but surrender offered: Surrender is best', () => {
+        const ev = Explain.evaluate(pair('8'), up('10'), 'R', { canDouble: true, canSplit: false, canSurrender: true });
+        expect(ev.best).toBe('R');
+        expect(ev.alsoFine).not.toContain('P');
+        expect(ev.key).toBeNull();
+    });
+
+    it('when Split is available the pair cell is scored as before', () => {
+        const ev = Explain.evaluate(pair('8'), up('6'), 'P', { canDouble: true, canSplit: true, canSurrender: true });
+        expect(ev.status).toBe('best');
+        expect(ev.key).toBe('pair:8:4-6');
+    });
+
+    it('tens and fives that never split are scored as before even when Split is blocked', () => {
+        const noSplit = { canDouble: true, canSplit: false, canSurrender: false };
+        expect(Explain.evaluate(pair('10'), up('6'), 'S', noSplit).key).toBe('pair:10:5-6');
+        expect(Explain.evaluate(pair('5'), up('6'), 'D', noSplit).key).toBe('pair:5:4-6');
+    });
+});
+
+describe('Count play for a pair of 5s, and for a blocked Split', () => {
+    const up = (r) => new Card(r, '♥');
+    const pair = (r) => {
+        const h = new Hand();
+        h.addCard(new Card(r, '♠'));
+        h.addCard(new Card(r, '♦'));
+        return h;
+    };
+    it('5,5 vs 10 gets the hard 10 Double deviation at +4, not below', () => {
+        expect(Strategy.getDeviation(pair('5'), up('10'), 4).id).toBe(6);
+        expect(Strategy.getDeviation(pair('5'), up('10'), 3)).toBeNull();
+    });
+    it('5,5 vs A gets the Double deviation at +3', () => {
+        expect(Strategy.getDeviation(pair('5'), up('A'), 3).id).toBe(11);
+    });
+    it('no other pair is treated as a hard total', () => {
+        expect(Strategy.getDeviation(pair('8'), up('10'), 5)).toBeNull(); // not hard 16: it splits
+        expect(Strategy.getDeviation(pair('6'), up('4'), -3)).toBeNull(); // not hard 12
+        expect(Strategy.getDeviation(pair('4'), up('2'), 5)).toBeNull();
+    });
+    it('the tens split deviation is skipped when the Split is blocked', () => {
+        expect(Strategy.getDeviation(pair('10'), up('5'), 6).id).toBe(4);
+        expect(Strategy.getDeviation(pair('10'), up('5'), 6, { canSplit: false })).toBeNull();
+    });
+});
+
+describe('Coach, Drill and Hit wiring after the round 3 fixes (source checks)', () => {
+    const root = path.resolve(__dirname, '../../static');
+    const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
+    const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+
+    it('the Split button uses the same canSplit as the judge', () => {
+        expect(ui).toContain('!ctx.canSplit');
+        expect(ui).not.toMatch(/game\.playerHands\.length < 3/);
+    });
+
+    it('the Coach hides the count play and the frequency line when Surrender is best', () => {
+        expect(ui).toContain("ev.best === 'R' ? null : Strategy.getDeviation");
+        expect(ui).toContain("if (ev.best !== 'R') {");
+    });
+
+    it('the Coach labels the frequency line', () => {
+        expect(ui).toContain('Across all dealer cards: ');
+    });
+
+    it('a Hit that busts into the next split hand resets the move number and feedback', () => {
+        const start = app.indexOf("getElementById('hit-btn').addEventListener");
+        const end = app.indexOf("getElementById('double-btn').addEventListener");
+        const hit = app.slice(start, end);
+        expect(hit).toContain('const handBefore = game.activeHandIndex');
+        expect(hit).toMatch(/activeHandIndex !== handBefore[\s\S]*moveNumber = 0;[\s\S]*UI\.clearFeedback\(\)/);
+    });
+
+    it('Drill shows the rules in force and marks surrender spots', () => {
+        expect(html).toContain('id="drill-rules"');
+        expect(ui).toContain('Late surrender is offered. ');
+        expect(ui).toContain('This is a surrender spot.');
     });
 });

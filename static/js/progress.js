@@ -205,10 +205,15 @@ const Progress = (() => {
      * Map a hand + dealer upcard to its strategy cell, or null when the hand
      * is not part of the chart (hard 18+, soft 21, etc.).
      */
-    function cellOf(hand, dealerUpcard) {
+    function cellOf(hand, dealerUpcard, opts) {
         const col = Strategy.dealerKey(dealerUpcard);
         if (!col || DEALERS.indexOf(col) < 0) return null;
-        const type = Strategy.handType(hand);
+        let type = Strategy.handType(hand);
+        // opts.noSplit: the pair cannot be split, so use its hard or soft total.
+        // A,A is a soft 12, which is not a chart row, so it has no cell.
+        if (type === 'pair' && opts && opts.noSplit === true) {
+            type = hand.isSoft() ? 'soft' : 'hard';
+        }
         let kind, row;
         if (type === 'pair') {
             kind = 'pair';

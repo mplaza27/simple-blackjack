@@ -51,6 +51,7 @@ const UI = {
             drillPlayerScore: document.getElementById('drill-player-score'),
             drillFeedback: document.getElementById('drill-feedback'),
             drillBecause: document.getElementById('drill-because'),
+            drillRules: document.getElementById('drill-rules'),
             drillSpotNote: document.getElementById('drill-spot-note'),
             drillWhyCard: document.getElementById('drill-why-card'),
             drillStats: document.getElementById('drill-stats'),
@@ -351,11 +352,7 @@ const UI = {
             }
             // Enable/disable split: matching rank pair, max 3 hands, enough bankroll
             if (this.elements.splitBtn) {
-                const canSplit = game.playerHand &&
-                    game.playerHand.isPair() &&
-                    game.playerHands.length < 3 &&
-                    game.bankroll >= game.bet + game.bets.reduce((s, b) => s + b, 0);
-                this.elements.splitBtn.disabled = !canSplit;
+                this.elements.splitBtn.disabled = !ctx.canSplit;
             }
             // Enable/disable surrender: only on first 2 cards of first hand, no splits
             if (this.elements.surrenderBtn) {
@@ -515,7 +512,10 @@ const UI = {
             html += '<div class="coach-rule coach-close">Close call.</div>';
         }
         html += '<div class="coach-because">' + ev.because + '</div>';
-        html += '<div class="coach-rule">' + breakdown + '</div>';
+        // The frequency line ignores surrender, so it is left out when Surrender is best.
+        if (ev.best !== 'R') {
+            html += '<div class="coach-rule">Across all dealer cards: ' + breakdown + '</div>';
+        }
         if (ev.cell) html += '<div class="coach-rule">Hint used: this spot\u2019s streak restarts.</div>';
 
         // Count info
@@ -528,7 +528,12 @@ const UI = {
 
             // Only a play that really differs from the table at this count.
             // It matches the "also fine" and Why texts, which use the same data.
-            const dev = Strategy.getDeviation(hand, upcard, tc, { canDouble: ctx.canDouble });
+            // The Illustrious 18 compare against Hit or Stand, not Surrender, so
+            // the line is left out when Surrender is the best play.
+            const dev = ev.best === 'R' ? null : Strategy.getDeviation(hand, upcard, tc, {
+                canDouble: ctx.canDouble,
+                canSplit: ctx.canSplit,
+            });
             if (dev) {
                 html += '<div class="coach-deviation">Count play: ' + dev.desc + '</div>';
             }
@@ -752,6 +757,16 @@ const UI = {
             const soft = drill.currentHand.isSoft() ? ' (soft)' : '';
             const type = drill.currentHandType;
             this.elements.drillPlayerScore.textContent = score + soft + ' [' + type + ']';
+        }
+
+        // Rules in force. A surrender spot says so: there the table play is only "also fine".
+        if (this.elements.drillRules) {
+            const spot = Explain.evaluate(drill.currentHand, drill.currentDealerUpcard, null, {
+                canDouble: true,
+                canSurrender: true,
+            });
+            this.elements.drillRules.textContent = 'Late surrender is offered. ' +
+                (spot.best === 'R' ? 'This is a surrender spot.' : 'The dealer hits soft 17.');
         }
 
         // Clear feedback

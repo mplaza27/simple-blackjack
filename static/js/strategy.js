@@ -109,12 +109,17 @@ const Strategy = (() => {
     /**
      * Get the optimal action for a hand vs dealer upcard.
      * Returns action code: 'H', 'S', 'D', or 'P'.
+     * opts.noSplit === true plays a pair as its hard or soft total (the Split
+     * button is unavailable), so it never returns 'P'.
      */
-    function getOptimalAction(hand, dealerUpcard) {
+    function getOptimalAction(hand, dealerUpcard, opts) {
         const dk = dealerKey(dealerUpcard);
         if (!dk) return null;
 
-        const type = handType(hand);
+        let type = handType(hand);
+        if (type === 'pair' && opts && opts.noSplit === true) {
+            type = hand.isSoft() ? 'soft' : 'hard';
+        }
         const canDouble = hand.cards.length === 2;
 
         if (type === 'pair') {
@@ -138,6 +143,7 @@ const Strategy = (() => {
                 }
             }
             if (softKey >= 10) return 'S';
+            if (softKey === 1) return 'H'; // A,A that cannot split: soft 12
         }
 
         // Hard total lookup
@@ -273,7 +279,8 @@ const Strategy = (() => {
      * this hand at this true count, or null. Only a real change from the table
      * play is returned, so the caller never shows a deviation that matches
      * basic strategy. A double deviation needs a two-card hand and chips:
-     * pass opts.canDouble === false when doubling is not allowed.
+     * pass opts.canDouble === false when doubling is not allowed. Pass
+     * opts.canSplit === false when the pair cannot be split.
      */
     function getDeviation(hand, dealerUpcard, trueCount, opts) {
         const dk = dealerKey(dealerUpcard);
@@ -289,10 +296,12 @@ const Strategy = (() => {
             if (dev.hand === '10-10') {
                 match = type === 'pair' && hand.cards[0].value === 10;
             } else if (dev.hand === 'Hard ' + total) {
-                match = type === 'hard';
+                // A pair of 5s is typed 'pair' but is still a hard 10 that never splits.
+                match = type === 'hard' || (type === 'pair' && hand.cards[0].rank === '5');
             }
             if (!match) continue;
             if (dev.play === 'D' && !canDouble) continue;
+            if (dev.play === 'P' && opts && opts.canSplit === false) continue;
             if (deviationApplies(dev, trueCount)) return dev;
         }
         return null;

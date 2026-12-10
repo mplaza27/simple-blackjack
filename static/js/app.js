@@ -359,6 +359,7 @@
         document.getElementById('hit-btn').addEventListener('click', () => {
             if (game.state !== GameState.PLAYER_TURN || actionLocked) return;
             recordAction('H');
+            const handBefore = game.activeHandIndex;
             game.hit();
             countNewCards();
 
@@ -367,6 +368,11 @@
                 updateAll();
 
                 if (game.state === GameState.PLAYER_TURN) {
+                    if (game.activeHandIndex !== handBefore) {
+                        // A bust moved play to the next split hand: start it fresh
+                        moveNumber = 0;
+                        UI.clearFeedback();
+                    }
                     syncDecision();
                 } else if (game.state === GameState.DEALER_TURN || game.state === GameState.RESOLUTION) {
                     // All hands resolved

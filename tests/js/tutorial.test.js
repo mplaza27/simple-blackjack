@@ -17,14 +17,21 @@ describe('tutorial steps', () => {
 
     it('every text block is at most two short sentences', () => {
         for (const s of Tutorial.STEPS) {
-            expect(Tutorial.countSentences(s.text), s.id).toBeGreaterThan(0);
-            expect(Tutorial.countSentences(s.text), s.id).toBeLessThanOrEqual(2);
             expect(Tutorial.countSentences(s.title), s.id + ' title').toBeLessThanOrEqual(2);
-            // short: no sentence over 12 words
-            for (const sentence of s.text.split(/(?<=[.!?])\s+/)) {
-                expect(sentence.split(/\s+/).length, sentence).toBeLessThanOrEqual(12);
+            for (const text of [s.text, s.waitText].filter(Boolean)) {
+                expect(Tutorial.countSentences(text), s.id).toBeGreaterThan(0);
+                expect(Tutorial.countSentences(text), s.id).toBeLessThanOrEqual(2);
+                // short: no sentence over 12 words
+                for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+                    expect(sentence.split(/\s+/).length, sentence).toBeLessThanOrEqual(12);
+                }
             }
         }
+    });
+
+    it('the where-to-go step says to finish the hand when its target is hidden', () => {
+        const where = Tutorial.STEPS.find((s) => s.id === 'where');
+        expect(where.waitText).toMatch(/Finish this hand/);
     });
 
     it('covers purpose, getting value, progress bar and where to go', () => {
