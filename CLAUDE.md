@@ -140,9 +140,9 @@ Hard 11 vs Ace is Double. When doubling is not allowed: Hit, except soft 18 vs 2
 
 Pure click-through. `tutorial.js` shows 5 steps (purpose, how to get value, progress bar, Drill and Summary, you are ready). The card has one short step (max two short sentences, tested), Back, Next and a small Skip. No step asks the player to deal, press Coach or tap anything, and the card holds no options. Each step draws a thin soft outline on the real area; nothing animates, so reduced motion needs no special case. Escape skips.
 
-- **Everything else is inert while it is open.** `inert.js` (`Inert.lock(except)`) sets `inert` + `aria-hidden` on every direct child of `<body>` except the tutorial's own elements and returns a release function that restores each element exactly. CSS adds `[inert] { pointer-events: none }` for browsers without `inert`. New page parts must be direct children of `<body>` (or inside `#table`) to be covered.
-- **Strategy chart is a modal** (`#progress-chart`, a child of `<body>`, not inside `#table`). Close with the X (48px), Escape or a click on the backdrop. It inerts the page, traps Tab, and returns focus to its opener. `ProgressUI.openChart/closeChart` own this. `Tutorial.open` closes the chart first; the chart will not open while `body.tut-open`.
-- **How it works** is a small link in `#page-bar` above the table, next to "Hide this link" (`bj-learn-howlink-v1` = `hidden` in localStorage). **Help** in the footer (`#help-btn`) always reopens the tutorial.
+- **Everything else is inert while it is open.** `inert.js` (`Inert.lock(except)`) sets `inert` + `aria-hidden` on every direct child of `<body>` except the tutorial's own elements and returns a release function that restores each element exactly. Locks nest: each element keeps a count and is restored only when its last lock is released, in any order. CSS adds `[inert] { pointer-events: none }` for browsers without `inert`. New page parts must be direct children of `<body>` (or inside `#table`) to be covered.
+- **Strategy chart is a modal** (`#progress-chart`, a child of `<body>`, not inside `#table`). Close with the X (48px), Escape or a tap on the backdrop (the press and the release must both land on the backdrop, so a drag that ends there does not close it). The sheet is `max-height: 90dvh` (`90vh` fallback). It inerts the page, locks page scroll (restored on close), traps Tab, and returns focus to its opener. `ProgressUI.openChart/closeChart` own this. `Tutorial.open` closes the chart first; the chart will not open while `body.tut-open`.
+- **How it works** is a small link in `#page-bar` above the table, next to "Hide this link" (`bj-learn-howlink-v1` = `hidden` in localStorage). **Help** in the footer (`#help-btn`) always reopens the tutorial. While the link is hidden, "Show How it works link" (`#how-show-btn`, footer) brings it back.
 - **First visit** auto-starts once. It is marked seen (`bj-learn-tutorial-v1`) as soon as it starts, so a reload does not repeat it.
 
 ## Drill Mode
@@ -194,7 +194,7 @@ simple-blackjack/
 - All game logic in vanilla JS under `static/js/`.
 - Python is dev-only: strategy table validation, fixture generation.
 - All game state managed client-side; no server at runtime.
-- Tests: JS unit (vitest, 398; jsdom drives the real page for feedback, Tab, tutorial, chart and link tests), pytest (7). Playwright E2E is not set up yet.
+- Tests: JS unit (vitest, 406; jsdom drives the real page for feedback, Tab, tutorial, chart and link tests), pytest (7). Playwright E2E is not set up yet.
 
 ### Running Tests
 

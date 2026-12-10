@@ -314,8 +314,12 @@ const Tutorial = (() => {
     }
 
     function applyHowLink() {
+        const hidden = isHowLinkHidden(storage());
         const wrap = document.getElementById('how-wrap');
-        if (wrap) wrap.hidden = isHowLinkHidden(storage());
+        if (wrap) wrap.hidden = hidden;
+        // The undo lives in the footer, next to Help, only while the link is hidden.
+        const show = document.getElementById('how-show-btn');
+        if (show) show.hidden = !hidden;
     }
 
     function init() {
@@ -329,6 +333,15 @@ const Tutorial = (() => {
                 setHowLinkHidden(storage(), true);
                 applyHowLink();
                 if (help) help.focus();
+            });
+        }
+        const show = document.getElementById('how-show-btn');
+        if (show) {
+            show.addEventListener('click', () => {
+                setHowLinkHidden(storage(), false);
+                applyHowLink();
+                const how = document.getElementById('how-btn');
+                if (how) how.focus();
             });
         }
         applyHowLink();

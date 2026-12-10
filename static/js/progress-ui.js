@@ -11,6 +11,8 @@ const ProgressUI = {
     _release: null,
     _opener: null,
     _onKey: null,
+    _downOnBackdrop: false,
+    _scrollSaved: null,
 
     init() {
         const $ = (id) => document.getElementById(id);
@@ -34,10 +36,17 @@ const ProgressUI = {
         };
         this._chartOpen = false;
         this._release = null;
-        // Outside click or tap: the backdrop itself, not the sheet.
+        // Outside click or tap: the press and the release must both land on the
+        // backdrop itself, so a drag that ends there does not close the chart.
+        this._downOnBackdrop = false;
         if (this.el.chart) {
-            this.el.chart.addEventListener('click', (ev) => {
-                if (ev.target === this.el.chart) this.closeChart();
+            this.el.chart.addEventListener('pointerdown', (ev) => {
+                this._downOnBackdrop = ev.target === this.el.chart;
+            });
+            this.el.chart.addEventListener('pointerup', (ev) => {
+                const both = this._downOnBackdrop && ev.target === this.el.chart;
+                this._downOnBackdrop = false;
+                if (both) this.closeChart();
             });
         }
         if (this.el.chartClose) this.el.chartClose.addEventListener('click', () => this.closeChart());
@@ -80,6 +89,7 @@ const ProgressUI = {
         e.chart.hidden = false;
         e.chartBtn.setAttribute('aria-expanded', 'true');
         this._release = Inert.lock([e.chart]);
+        this._lockScroll();
         this._onKey = (ev) => this._handleKey(ev);
         document.addEventListener('keydown', this._onKey, true);
         e.chart.querySelector('.chart-sheet').scrollTop = 0;
@@ -95,12 +105,28 @@ const ProgressUI = {
         e.chartBtn.setAttribute('aria-expanded', 'false');
         if (this._release) this._release();
         this._release = null;
+        this._unlockScroll();
         document.removeEventListener('keydown', this._onKey, true);
         this._onKey = null;
         this.showResetConfirm(false);
         const back = this._opener && document.contains(this._opener) ? this._opener : e.chartBtn;
         this._opener = null;
         if (!(opts && opts.restoreFocus === false) && back && back.focus) back.focus();
+    },
+
+    /** Stop the page behind the sheet from scrolling. Restored on close. */
+    _lockScroll() {
+        const root = document.documentElement;
+        this._scrollSaved = { body: document.body.style.overflow, root: root.style.overflow };
+        document.body.style.overflow = 'hidden';
+        root.style.overflow = 'hidden';
+    },
+
+    _unlockScroll() {
+        if (!this._scrollSaved) return;
+        document.body.style.overflow = this._scrollSaved.body;
+        document.documentElement.style.overflow = this._scrollSaved.root;
+        this._scrollSaved = null;
     },
 
     _handleKey(ev) {

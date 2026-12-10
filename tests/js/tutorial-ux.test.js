@@ -184,14 +184,59 @@ describe('strategy chart closes easily', () => {
         expect(p.window.document.activeElement.id).toBe('chart-toggle-btn');
     });
 
-    it('a click on the backdrop closes it; a click inside the sheet does not', async () => {
+    const ptr = (p, id, type) => p.$(id).dispatchEvent(new p.window.Event(type, { bubbles: true }));
+
+    it('a tap on the backdrop closes it; a tap inside the sheet does not', async () => {
         const p = await openChart();
-        p.$('heat-map').dispatchEvent(new p.window.MouseEvent('click', { bubbles: true }));
-        p.$('chart-title').dispatchEvent(new p.window.MouseEvent('click', { bubbles: true }));
+        for (const id of ['heat-map', 'chart-title']) {
+            ptr(p, id, 'pointerdown');
+            ptr(p, id, 'pointerup');
+        }
         expect(p.$('progress-chart').hidden).toBe(false);
-        p.$('progress-chart').dispatchEvent(new p.window.MouseEvent('click', { bubbles: true }));
+        ptr(p, 'progress-chart', 'pointerdown');
+        ptr(p, 'progress-chart', 'pointerup');
         expect(p.$('progress-chart').hidden).toBe(true);
         expect(p.window.document.activeElement.id).toBe('chart-toggle-btn');
+    });
+
+    it('a drag that starts in the sheet and ends on the backdrop does not close it', async () => {
+        const p = await openChart();
+        ptr(p, 'heat-map', 'pointerdown');
+        ptr(p, 'progress-chart', 'pointerup');
+        expect(p.$('progress-chart').hidden).toBe(false);
+        // The stray release is forgotten: a lone release on the backdrop still does nothing.
+        ptr(p, 'progress-chart', 'pointerup');
+        expect(p.$('progress-chart').hidden).toBe(false);
+        // And a drag that starts on the backdrop and ends in the sheet does not close it.
+        ptr(p, 'progress-chart', 'pointerdown');
+        ptr(p, 'heat-map', 'pointerup');
+        expect(p.$('progress-chart').hidden).toBe(false);
+    });
+
+    it('locks page scroll while open and restores it exactly', async () => {
+        const p = await bootPage([], 0, { deal: false });
+        const doc = p.window.document;
+        doc.body.style.overflow = 'auto';
+        p.click('chart-toggle-btn');
+        expect(doc.body.style.overflow).toBe('hidden');
+        expect(doc.documentElement.style.overflow).toBe('hidden');
+        press(p, 'Escape');
+        expect(doc.body.style.overflow).toBe('auto');
+        expect(doc.documentElement.style.overflow).toBe('');
+    });
+
+    it('focus goes to the Chart button when the opener was removed', async () => {
+        const p = await bootPage([], 0, { deal: false });
+        const doc = p.window.document;
+        const opener = doc.createElement('button');
+        doc.getElementById('table').appendChild(opener);
+        opener.focus();
+        p.click('chart-toggle-btn'); // click() does not move focus, so the opener is the extra button
+        expect(p.$('progress-chart').hidden).toBe(false);
+        opener.remove();
+        press(p, 'Escape');
+        expect(p.$('progress-chart').hidden).toBe(true);
+        expect(doc.activeElement.id).toBe('chart-toggle-btn');
     });
 
     it('Escape does nothing once it is closed, and it can be reopened', async () => {
@@ -268,6 +313,20 @@ describe('How it works link', () => {
         // The tutorial is still reachable from Help.
         p.click('help-btn');
         expect(isOpen(p)).toBe(true);
+    });
+
+    it('"Show How it works link" in the footer undoes the hide and is gone while the link shows', async () => {
+        const p = await bootPage([], 0, { deal: false });
+        expect(p.$('how-show-btn').hidden).toBe(true);
+        expect(p.$('how-show-btn').closest('footer')).not.toBeNull();
+        p.click('how-hide-btn');
+        expect(p.$('how-show-btn').hidden).toBe(false);
+        p.$('how-show-btn').focus();
+        p.click('how-show-btn');
+        expect(p.$('how-wrap').hidden).toBe(false);
+        expect(p.$('how-show-btn').hidden).toBe(true);
+        expect(p.window.localStorage.getItem('bj-learn-howlink-v1')).toBeNull();
+        expect(p.window.document.activeElement.id).toBe('how-btn');
     });
 
     it('stays hidden on the next visit', async () => {
