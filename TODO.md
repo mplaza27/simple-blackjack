@@ -89,7 +89,7 @@ Tracks remaining work aligned with the PRD. Updated 2026-03-19.
 - [ ] Playwright E2E for advanced actions
 - [ ] Playwright E2E for drill mode
 - [ ] Playwright E2E for tutorial and progress bar (only a manual browser smoke test was done)
-- [x] Review `ILLUSTRIOUS_18` data (done in round 1: 12 entries, one test each)
+- [x] Review `ILLUSTRIOUS_18` data (done: 11 kept entries, one test each; #9, #11, #13, #14, #16, #17, #18 removed)
 - [ ] Mobile viewport E2E test
 - [ ] Cross-browser testing
 - [ ] Visual regression baselines

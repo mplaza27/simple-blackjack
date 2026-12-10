@@ -344,7 +344,7 @@ describe('because texts', () => {
 describe('Why cards agree with the Illustrious 18 data', () => {
     // Close calls whose text names a true count but that have no I18 entry.
     // The text is qualitative and makes no index claim.
-    const NO_ENTRY = ['hard:16:9', 'hard:13:2'];
+    const NO_ENTRY = ['hard:13:2'];
 
     function entryFor(rawKeyStr) {
         const [kind, row, dealer] = rawKeyStr.split(':');

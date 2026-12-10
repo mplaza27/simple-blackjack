@@ -130,7 +130,7 @@ Hard 11 vs Ace is Double. When doubling is not allowed: Hit, except soft 18 vs 2
 - **Close calls** live in `static/js/closecalls.js` (`CloseCalls.TABLE`, raw `kind:row:dealer` keys). Texts are qualitative and at most two short sentences. No invented numbers. Add a unit test when you add one.
 - **Surrender** is the best play (when offered, first two cards) at hard 15 vs 10/A, 16 vs 9/10/A, 17 vs A and 8,8 vs A; the table play stays "also fine" where the chart allows. `Strategy.getOptimalAction` is unchanged (no-surrender chart).
 - **Levels**: 1 hard 12-17 (39 cells), 2 soft (61), 3 pairs (67), 4 hard 8-and-below/9/10/11 (29), 5 count checks. Next level at 90%. Unlocks are sticky.
-- **Illustrious 18**: `Strategy.ILLUSTRIOUS_18` holds 12 entries (6 decks, H17), each with direction, index, hand and upcard. #9, #13, #14, #16, #17 and #18 are left out because H17 sources disagree or basic strategy already makes the play. The Coach shows a "Count play" line only through `Strategy.getDeviation`, so it agrees with the Why cards.
+- **Illustrious 18**: `Strategy.ILLUSTRIOUS_18` holds 11 entries (6 decks, H17), each with direction, index, hand and upcard. #9, #11, #13, #14, #16, #17 and #18 are left out because H17 sources disagree or basic strategy already makes the play. The Coach shows a "Count play" line only through `Strategy.getDeviation`, so it agrees with the Why cards.
 - **Soft 18 vs 9/10/A**: Hit only. Stand is wrong (not "also fine").
 - **Storage**: `bj-learn-progress-v2` (progress; v1 progress is dropped), `bj-learn-tutorial-v1` (tutorial seen). Corrupt data gives fresh progress.
 - **Realism**: in Play, the hint stays hidden and progress updates in the background. Drill shows the level goals.

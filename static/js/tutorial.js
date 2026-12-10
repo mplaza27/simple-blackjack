@@ -305,16 +305,30 @@ const Tutorial = (() => {
             return;
         }
         if (e.key !== 'Tab') return;
-        // Keep focus inside the card.
-        const items = Array.prototype.filter.call(
+        // Keep focus inside the card and the spotlighted target.
+        const cardItems = Array.prototype.filter.call(
             view.card.querySelectorAll('button'),
             (b) => !b.disabled
         );
+        let targetItems = [];
+        if (view.target && isVisible(view.target)) {
+            if (view.target.matches && view.target.matches('button:not(:disabled), [tabindex="0"], a[href], input:not(:disabled)')) {
+                targetItems = [view.target];
+            } else if (view.target.querySelectorAll) {
+                targetItems = Array.prototype.filter.call(
+                    view.target.querySelectorAll('button:not(:disabled), [tabindex="0"], a[href], input:not(:disabled)'),
+                    (el) => isVisible(el)
+                );
+            }
+        }
+        const items = cardItems.concat(targetItems);
         if (!items.length) return;
         const first = items[0];
         const last = items[items.length - 1];
         const active = document.activeElement;
-        if (!view.card.contains(active)) {
+        const inCard = view.card.contains(active);
+        const inTarget = view.target && view.target.contains(active);
+        if (!inCard && !inTarget) {
             e.preventDefault();
             first.focus();
         } else if (e.shiftKey && active === first) {

@@ -34,7 +34,7 @@ const CloseCalls = (() => {
     addCalls(['hard:16:9'], {
         base: 'H', alsoFine: [], surrender: true,
         why: 'A 9 is strong enough that Hit and Stand both lose more than they win. Giving up half your bet loses a little less than Hit.',
-        other: 'Hit is right when surrender is not offered. Stand is right at a very high true count.',
+        other: 'Hit is right when surrender is not offered.',
     });
     addCalls(['hard:16:A'], {
         base: 'H', alsoFine: [], surrender: true,
@@ -71,9 +71,9 @@ const CloseCalls = (() => {
         why: 'Any ten-value card makes 21. This dealer hits soft 17, which makes doubling worth it.',
         other: 'If the dealer stands on soft 17, Hit is the standard play. You also Hit if you cannot double.',
     });
-    addCalls(['hard:10:10', 'hard:10:A'], {
+    addCalls(['hard:10:10'], {
         base: 'H', alsoFine: [],
-        why: 'A 10 or Ace is the dealer\u2019s strongest start, so a double is risky. Hit is safer because you cannot bust.',
+        why: 'A 10 is a strong dealer card, so doubling is risky. Hit is safer because you cannot bust.',
         other: 'At a high true count, Double is right.',
     });
     addCalls(['soft:7:2'], {

@@ -142,7 +142,6 @@
             if (game.state === GameState.PLAYER_TURN) {
                 // More hands to play
                 moveNumber = 0;
-                UI.clearFeedback();
                 updateAll();
                 actionLocked = false;
             } else {
@@ -416,7 +415,6 @@
                 updateAll();
                 if (game.state === GameState.PLAYER_TURN) {
                     moveNumber = 0;
-                    UI.clearFeedback();
                     syncDecision();
                     actionLocked = false;
                 } else {
@@ -467,14 +465,14 @@
         // Split
         document.getElementById('split-btn').addEventListener('click', () => {
             if (game.state !== GameState.PLAYER_TURN || actionLocked) return;
-            if (!game.playerHand.isPair()) return;
+            const ctx = Explain.contextFor(game);
+            if (!ctx.canSplit) return;
             recordAction('P');
 
             game.split();
             countNewCards();
 
             moveNumber = 0;
-            UI.clearFeedback();
             syncDecision();
             updateAll();
         });
@@ -482,7 +480,8 @@
         // Surrender
         document.getElementById('surrender-btn').addEventListener('click', () => {
             if (game.state !== GameState.PLAYER_TURN || actionLocked) return;
-            if (game.playerHand.cards.length !== 2) return;
+            const ctx = Explain.contextFor(game);
+            if (!ctx.canSurrender) return;
             recordAction('R');
             game.surrender();
             countNewCards();

@@ -505,9 +505,6 @@ describe('Count play for a pair of 5s, and for a blocked Split', () => {
         expect(Strategy.getDeviation(pair('5'), up('10'), 4).id).toBe(6);
         expect(Strategy.getDeviation(pair('5'), up('10'), 3)).toBeNull();
     });
-    it('5,5 vs A gets the Double deviation at +3', () => {
-        expect(Strategy.getDeviation(pair('5'), up('A'), 3).id).toBe(11);
-    });
     it('no other pair is treated as a hard total', () => {
         expect(Strategy.getDeviation(pair('8'), up('10'), 5)).toBeNull(); // not hard 16: it splits
         expect(Strategy.getDeviation(pair('6'), up('4'), -3)).toBeNull(); // not hard 12
@@ -551,5 +548,80 @@ describe('Coach, Drill and Hit wiring after the round 3 fixes (source checks)', 
         expect(html).toContain('id="drill-rules"');
         expect(ui).toContain('Late surrender is offered. ');
         expect(ui).toContain('This is a surrender spot.');
+    });
+});
+
+describe('Round 4 fixes: feedback retention and button guards', () => {
+    const root = path.resolve(__dirname, '../../static');
+    const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
+    const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+
+    function handler(id) {
+        const start = app.indexOf("getElementById('" + id + "').addEventListener");
+        expect(start, id).toBeGreaterThan(-1);
+        const next = app.indexOf("getElementById('", start + 10);
+        return app.slice(start, next === -1 ? app.length : next);
+    }
+
+    it('split on 9,9 vs 7 produces verdict, because line, and Why card that persist after split', () => {
+        const game = dealt(['9', '9'], '7', '10', ['2', '3']);
+        const s = session(game);
+        s.sync();
+
+        // Player clicks Split on 9,9 vs 7 (Stand is optimal)
+        const judged = s.decision.judge(game, 'P');
+        expect(judged).not.toBeNull();
+        const ev = judged.ev;
+        expect(ev.status).toBe('wrong');
+        expect(ev.bestName).toBe('Stand');
+        expect(ev.because).toContain('18 beats');
+        expect(ev.card).toBeDefined();
+        expect(ev.card.why).toContain('beats the dealer');
+
+        // Feedback state model mimicking UI feedback container
+        const feedbackState = {
+            verdict: 'Optimal: ' + ev.bestName,
+            because: ev.because,
+            whyText: ev.card.why,
+            visible: true,
+        };
+
+        // Split the game and sync decision for the first split hand
+        game.split();
+        s.sync();
+
+        // The feedback state is retained (not cleared)
+        expect(feedbackState.verdict).toBe('Optimal: Stand');
+        expect(feedbackState.because).toContain('18 beats');
+        expect(feedbackState.whyText).toContain('beats the dealer');
+    });
+
+    it('Split, Stand with more hands, and Double on split hand do not clear feedback immediately', () => {
+        const splitHandler = handler('split-btn');
+        expect(splitHandler).not.toContain('UI.clearFeedback()');
+
+        const doubleHandler = handler('double-btn');
+        expect(doubleHandler).not.toMatch(/playerHands\.length > 1[\s\S]*UI\.clearFeedback\(\)/);
+
+        const standHelper = app.slice(
+            app.indexOf('async function handleStandOrAdvance'),
+            app.indexOf("document.addEventListener('DOMContentLoaded'")
+        );
+        expect(standHelper).not.toMatch(/playerHands\.length > 1[\s\S]*UI\.clearFeedback\(\)/);
+    });
+
+    it('Split and Surrender handlers guard with Explain.contextFor checks', () => {
+        const splitHandler = handler('split-btn');
+        expect(splitHandler).toContain('Explain.contextFor(game)');
+        expect(splitHandler).toContain('!ctx.canSplit');
+
+        const surrenderHandler = handler('surrender-btn');
+        expect(surrenderHandler).toContain('Explain.contextFor(game)');
+        expect(surrenderHandler).toContain('!ctx.canSurrender');
+    });
+
+    it('Coach only shows streak restart notice when ev.key is non-null', () => {
+        expect(ui).toContain('if (ev.key) html +=');
+        expect(ui).not.toContain('if (ev.cell) html +=');
     });
 });

@@ -238,8 +238,8 @@ const Strategy = (() => {
      * id is the entry's number in the published list.
      *
      * Left out on purpose (sources disagree or the play is already basic
-     * strategy for H17): #9 11 vs A, #13 16 vs 9, #14 13 vs 2, #16 12 vs 5,
-     * #17 12 vs 6, #18 13 vs 3.
+     * strategy for H17): #9 11 vs A, #11 10 vs A, #13 16 vs 9, #14 13 vs 2,
+     * #16 12 vs 5, #17 12 vs 6, #18 13 vs 3.
      */
     const ILLUSTRIOUS_18 = [
         { id: 1,  hand: 'Insurance', dealer: 'A',  index: 3, when: 'gte', play: 'Insure', basic: 'No', desc: 'Take insurance at a true count of +3 or higher.' },
@@ -251,7 +251,6 @@ const Strategy = (() => {
         { id: 7,  hand: 'Hard 12',   dealer: '3',  index: 2, when: 'gte', play: 'S', basic: 'H', desc: 'Stand at a true count of +2 or higher.' },
         { id: 8,  hand: 'Hard 12',   dealer: '2',  index: 3, when: 'gte', play: 'S', basic: 'H', desc: 'Stand at a true count of +3 or higher.' },
         { id: 10, hand: 'Hard 9',    dealer: '2',  index: 1, when: 'gte', play: 'D', basic: 'H', desc: 'Double at a true count of +1 or higher.' },
-        { id: 11, hand: 'Hard 10',   dealer: 'A',  index: 3, when: 'gte', play: 'D', basic: 'H', desc: 'Double at a true count of +3 or higher.' },
         { id: 12, hand: 'Hard 9',    dealer: '7',  index: 3, when: 'gte', play: 'D', basic: 'H', desc: 'Double at a true count of +3 or higher.' },
         { id: 15, hand: 'Hard 12',   dealer: '4',  index: 0, when: 'lt',  play: 'H', basic: 'S', desc: 'Hit below a true count of 0.' },
     ];

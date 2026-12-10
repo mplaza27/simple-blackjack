@@ -516,7 +516,7 @@ const UI = {
         if (ev.best !== 'R') {
             html += '<div class="coach-rule">Across all dealer cards: ' + breakdown + '</div>';
         }
-        if (ev.cell) html += '<div class="coach-rule">Hint used: this spot\u2019s streak restarts.</div>';
+        if (ev.key) html += '<div class="coach-rule">Hint used: this spot\u2019s streak restarts.</div>';
 
         // Count info
         if (counter) {

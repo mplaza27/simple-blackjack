@@ -15,7 +15,7 @@ const up = (r) => new Card(r, '♥');
  * strategy.js. Every row: published number, hand, dealer, index, direction,
  * deviation play, basic play (6 decks, H17, as in this table).
  * Sources: Schlesinger "Blackjack Attack" (S17), Blackjack Apprenticeship H17
- * chart (2018), blackjacktrainer.fyi 6-deck H17. 10 vs A is +3 for H17.
+ * chart (2018), blackjacktrainer.fyi 6-deck H17.
  */
 const EXPECTED = [
     { id: 2,  hand: 'Hard 16', dealer: '10', index: 0, when: 'gte', play: 'S', basic: 'H', cards: ['10', '6'] },
@@ -26,13 +26,12 @@ const EXPECTED = [
     { id: 7,  hand: 'Hard 12', dealer: '3',  index: 2, when: 'gte', play: 'S', basic: 'H', cards: ['10', '2'] },
     { id: 8,  hand: 'Hard 12', dealer: '2',  index: 3, when: 'gte', play: 'S', basic: 'H', cards: ['10', '2'] },
     { id: 10, hand: 'Hard 9',  dealer: '2',  index: 1, when: 'gte', play: 'D', basic: 'H', cards: ['5', '4'] },
-    { id: 11, hand: 'Hard 10', dealer: 'A',  index: 3, when: 'gte', play: 'D', basic: 'H', cards: ['6', '4'] },
     { id: 12, hand: 'Hard 9',  dealer: '7',  index: 3, when: 'gte', play: 'D', basic: 'H', cards: ['5', '4'] },
     { id: 15, hand: 'Hard 12', dealer: '4',  index: 0, when: 'lt',  play: 'H', basic: 'S', cards: ['10', '2'] },
 ];
 
 // Published entries that are deliberately not kept (see strategy.js).
-const REMOVED_IDS = [9, 13, 14, 16, 17, 18];
+const REMOVED_IDS = [9, 11, 13, 14, 16, 17, 18];
 
 describe('Illustrious 18 data', () => {
     it('has exactly the expected entries plus insurance', () => {
