@@ -1,52 +1,48 @@
 /**
- * Landing tutorial: a short guided walkthrough.
- * Each step spotlights the real UI element it talks about with a glowing ring.
+ * Landing tutorial: a short click-through. The player only presses Next,
+ * Back or Skip. While it is open the rest of the page is inert, so nothing
+ * behind it can be pressed and nothing can break the tutorial.
+ * Each step softly outlines the real area it talks about.
  * The steps, storage and navigation helpers are pure so they can be tested.
  * The DOM part only runs in a browser.
  */
 
 const Tutorial = (() => {
     const STORAGE_KEY = 'bj-learn-tutorial-v1';
+    const HOW_KEY = 'bj-learn-howlink-v1';
 
-    // Every text block is at most two short sentences.
+    // Every text block is at most two short sentences. No step asks the
+    // player to press anything on the page.
     const STEPS = [
         {
             id: 'purpose',
             title: 'What this is for',
             text: 'Learn basic strategy and light Hi-Lo counting. Chips are play money, never real.',
-            target: '.chips',
-            button: 'Next',
+            target: '.top-left',
         },
         {
-            id: 'play',
-            title: 'Play a hand',
-            text: 'Press Deal to start a hand. Hints stay hidden until you ask.',
-            target: '#deal-btn',
-            action: true,
-            button: 'Tap here',
-        },
-        {
-            id: 'check',
-            title: 'Check yourself',
-            text: 'If you get stuck, tap Coach for the best move. It restarts that spot, so try first.',
-            target: '#hint-btn',
-            button: 'Next',
+            id: 'value',
+            title: 'How to get value',
+            text: 'Think before each move, then read the feedback. Use Coach only when stuck.',
+            target: '#player-area',
         },
         {
             id: 'progress',
             title: 'Your progress bar',
             text: 'Get a spot right 2 times in a row with no hint. Each mastered spot fills the bar.',
             target: '#progress-panel',
-            button: 'Next',
         },
         {
             id: 'where',
-            title: 'Where to go next',
-            text: 'Use Drill for weak spots and Summary for misses. Count checks pop up as you play.',
+            title: 'Drill and Summary',
+            text: 'They sit under the Deal button between hands. Drill trains weak spots and Summary lists misses.',
             target: '.mode-buttons',
-            // Drill and Summary are hidden while a hand is in progress.
-            waitText: 'Finish this hand first. Then Drill and Summary show up.',
-            button: 'Got it',
+        },
+        {
+            id: 'ready',
+            title: 'You are ready',
+            text: 'Deal a hand whenever you like. Open this again from Help in the footer.',
+            target: '#help-btn',
         },
     ];
 
@@ -55,18 +51,16 @@ const Tutorial = (() => {
     }
 
     /**
-     * Pick the edge the card sits on so it never covers the glow ring or the
-     * TAP HERE tag. Prefers the bottom. rect is the target rect in viewport
-     * pixels. withTag is true when the tag sits above the target.
+     * Pick the edge the card sits on so it never covers the outline.
+     * Prefers the bottom. rect is the target rect in viewport pixels.
      * Returns 'bottom' or 'top'.
      */
-    function chooseCardSide(rect, cardHeight, viewportHeight, withTag) {
+    function chooseCardSide(rect, cardHeight, viewportHeight) {
         const edge = 12; // card distance from the screen edge
-        const ring = 6; // ring padding around the target
-        const gap = 24; // room for the glow
-        const tag = withTag ? 36 : 0;
+        const ring = 6; // outline padding around the target
+        const gap = 24; // breathing room
         const clearBottom = (viewportHeight - edge - cardHeight) - (rect.bottom + ring);
-        const clearTop = (rect.top - ring - tag) - (edge + cardHeight);
+        const clearTop = (rect.top - ring) - (edge + cardHeight);
         if (clearBottom >= gap) return 'bottom';
         if (clearTop >= gap) return 'top';
         return clearTop > clearBottom ? 'top' : 'bottom';
@@ -97,14 +91,34 @@ const Tutorial = (() => {
         }
     }
 
-    /** First visit auto-starts. Afterwards only the How it works button opens it. */
+    /** First visit auto-starts. Afterwards only How it works or Help opens it. */
     function shouldAutoStart(storage) {
         return !wasSeen(storage);
     }
 
+    /** The "How it works" link can be hidden. The choice is remembered. */
+    function isHowLinkHidden(storage) {
+        try {
+            return !!storage && storage.getItem(HOW_KEY) === 'hidden';
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function setHowLinkHidden(storage, hidden) {
+        try {
+            if (!storage) return false;
+            if (hidden) storage.setItem(HOW_KEY, 'hidden');
+            else storage.removeItem(HOW_KEY);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
     // ── DOM ──
 
-    const view = { open: false, index: 0, card: null, ring: null, tag: null, dim: null, opener: null, timer: null, target: null, targetListener: null, wasVisible: false };
+    const view = { open: false, index: 0, card: null, ring: null, dim: null, opener: null, timer: null, target: null, release: null };
 
     function storage() {
         try {
@@ -130,39 +144,31 @@ const Tutorial = (() => {
         ring.hidden = true;
         ring.setAttribute('aria-hidden', 'true');
 
-        const tag = document.createElement('div');
-        tag.className = 'tut-tag';
-        tag.hidden = true;
-        tag.setAttribute('aria-hidden', 'true');
-        tag.textContent = 'TAP HERE \u25bc';
-
         const card = document.createElement('div');
         card.className = 'tut-card';
-        // A non-modal dialog on purpose: the page behind must stay clickable
-        // (the Deal and Coach steps ask the player to use the real buttons),
-        // so no aria-modal. Focus is kept inside the card by the Tab handler.
+        // The rest of the page is inert while this is open, so it is a real modal.
         card.setAttribute('role', 'dialog');
+        card.setAttribute('aria-modal', 'true');
         card.setAttribute('aria-labelledby', 'tut-title');
         card.setAttribute('aria-describedby', 'tut-text');
         card.hidden = true;
         card.innerHTML =
+            '<div class="tut-top">' +
             '<div class="tut-step" id="tut-step"></div>' +
+            '<button type="button" class="tut-skip" id="tut-skip" aria-label="Skip the tutorial">Skip</button>' +
+            '</div>' +
             '<h2 class="tut-title" id="tut-title"></h2>' +
             '<p class="tut-text" id="tut-text"></p>' +
-            '<button type="button" class="tut-main" id="tut-main"></button>' +
             '<div class="tut-nav">' +
-            '<button type="button" class="tut-small" id="tut-back">Back</button>' +
-            '<ol class="tut-dots" id="tut-dots" aria-label="Tutorial steps"></ol>' +
-            '<button type="button" class="tut-small" id="tut-skip" aria-label="Skip the tutorial">Skip</button>' +
+            '<button type="button" class="tut-back" id="tut-back">Back</button>' +
+            '<button type="button" class="tut-main" id="tut-main"></button>' +
             '</div>';
 
         document.body.appendChild(dim);
         document.body.appendChild(ring);
-        document.body.appendChild(tag);
         document.body.appendChild(card);
         view.dim = dim;
         view.ring = ring;
-        view.tag = tag;
         view.card = card;
 
         card.querySelector('#tut-back').addEventListener('click', () => go(view.index - 1));
@@ -171,22 +177,8 @@ const Tutorial = (() => {
     }
 
     function onMain() {
-        const step = STEPS[view.index];
-        if (step.action && view.target && isVisible(view.target)) {
-            // Do the real action for the player. The listener on the target moves on.
-            view.target.click();
-            return;
-        }
         if (view.index >= STEPS.length - 1) close();
         else go(view.index + 1);
-    }
-
-    function detachTarget() {
-        if (view.target && view.targetListener) {
-            view.target.removeEventListener('click', view.targetListener, true);
-        }
-        view.target = null;
-        view.targetListener = null;
     }
 
     /** Bring an off-screen target into view. Runs when a target first shows. */
@@ -197,32 +189,27 @@ const Tutorial = (() => {
         }
     }
 
+    let revealed = false;
+
     /**
-     * Draw the ring and tag around the target and put the card where it does
-     * not cover them. Runs on every step, scroll, resize and timer tick, so a
-     * target that appears later (Coach shows only after the deal) is found.
+     * Draw the outline around the target and put the card where it does not
+     * cover it. Runs on every step, scroll and resize. A target that is
+     * hidden right now (Drill and Summary mid-hand) just gets no outline.
      */
     function place() {
         if (!view.open) return;
         const t = view.target;
         const ring = view.ring;
         const card = view.card;
-        const step0 = STEPS[view.index];
-        if (step0.waitText) {
-            const textEl = card.querySelector('#tut-text');
-            const want = isVisible(t) ? step0.text : step0.waitText;
-            if (textEl.textContent !== want) textEl.textContent = want;
-        }
         if (!t || !isVisible(t)) {
-            view.wasVisible = false;
+            revealed = false;
             ring.hidden = true;
-            view.tag.hidden = true;
             view.dim.hidden = false;
             card.classList.remove('tut-card-top');
             return;
         }
-        if (!view.wasVisible) {
-            view.wasVisible = true;
+        if (!revealed) {
+            revealed = true;
             revealTarget(t);
         }
         const r = t.getBoundingClientRect();
@@ -233,18 +220,7 @@ const Tutorial = (() => {
         ring.style.top = (r.top - pad) + 'px';
         ring.style.width = (r.width + pad * 2) + 'px';
         ring.style.height = (r.height + pad * 2) + 'px';
-
-        const step = STEPS[view.index];
-        const side = chooseCardSide(r, card.offsetHeight, window.innerHeight, !!step.action);
-        card.classList.toggle('tut-card-top', side === 'top');
-
-        if (step.action) {
-            view.tag.hidden = false;
-            view.tag.style.left = (r.left + r.width / 2) + 'px';
-            view.tag.style.top = Math.max(4, r.top - pad - 30) + 'px';
-        } else {
-            view.tag.hidden = true;
-        }
+        card.classList.toggle('tut-card-top', chooseCardSide(r, card.offsetHeight, window.innerHeight) === 'top');
     }
 
     function render() {
@@ -253,37 +229,11 @@ const Tutorial = (() => {
         card.querySelector('#tut-step').textContent = 'Step ' + (view.index + 1) + ' of ' + STEPS.length;
         card.querySelector('#tut-title').textContent = step.title;
         card.querySelector('#tut-text').textContent = step.text;
-
-        detachTarget();
-        const target = step.target ? document.querySelector(step.target) : null;
-        view.target = target;
-        const live = isVisible(target);
+        view.target = step.target ? document.querySelector(step.target) : null;
         const main = card.querySelector('#tut-main');
-        main.textContent = step.action && live ? 'Tap here' : (view.index >= STEPS.length - 1 ? 'Got it' : 'Next');
-        main.classList.toggle('tut-main-action', !!(step.action && live));
-
-        if (step.action && live) {
-            view.targetListener = () => {
-                setTimeout(() => {
-                    if (view.open && STEPS[view.index] === step) go(view.index + 1);
-                }, 0);
-            };
-            target.addEventListener('click', view.targetListener, true);
-        }
-
+        main.textContent = view.index >= STEPS.length - 1 ? 'Done' : 'Next';
         card.querySelector('#tut-back').disabled = view.index === 0;
-
-        const dots = card.querySelector('#tut-dots');
-        dots.innerHTML = '';
-        STEPS.forEach((s, i) => {
-            const li = document.createElement('li');
-            li.className = 'tut-dot' + (i === view.index ? ' tut-dot-on' : '') + (i < view.index ? ' tut-dot-done' : '');
-            if (i === view.index) li.setAttribute('aria-current', 'step');
-            li.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + s.title);
-            dots.appendChild(li);
-        });
-
-        view.wasVisible = false; // place() scrolls the target into view
+        revealed = false; // place() scrolls the target into view
         place();
         main.focus();
     }
@@ -298,10 +248,8 @@ const Tutorial = (() => {
     }
 
     /**
-     * The element Tab should focus next. `items` is the visit order: the card
-     * buttons, then the spotlighted target. The order wraps, so forward Tab
-     * from the last card button reaches the target and the target wraps back
-     * to the card. Pure: no DOM reads, so it is unit-tested.
+     * The element Tab should focus next. `items` is the visit order. The
+     * order wraps, so Tab never leaves the card. Pure: no DOM reads.
      */
     function nextTabStop(items, active, backwards) {
         if (!items || !items.length) return null;
@@ -319,27 +267,9 @@ const Tutorial = (() => {
             return;
         }
         if (e.key !== 'Tab') return;
-        // Keep focus inside the card and the spotlighted target.
-        const cardItems = Array.prototype.filter.call(
-            view.card.querySelectorAll('button'),
-            (b) => !b.disabled
-        );
-        let targetItems = [];
-        if (view.target && isVisible(view.target)) {
-            if (view.target.matches && view.target.matches('button:not(:disabled), [tabindex="0"], a[href], input:not(:disabled)')) {
-                targetItems = [view.target];
-            } else if (view.target.querySelectorAll) {
-                targetItems = Array.prototype.filter.call(
-                    view.target.querySelectorAll('button:not(:disabled), [tabindex="0"], a[href], input:not(:disabled)'),
-                    (el) => isVisible(el)
-                );
-            }
-        }
-        const items = cardItems.concat(targetItems);
+        // The card is the only live thing on the page: keep Tab inside it.
+        const items = Array.prototype.filter.call(view.card.querySelectorAll('button'), (b) => !b.disabled);
         if (!items.length) return;
-        // The card is the last node in <body> and the target sits earlier, so
-        // the browser's own Tab order would skip the target or leave the page.
-        // Move focus ourselves every time.
         e.preventDefault();
         const next = nextTabStop(items, document.activeElement, e.shiftKey);
         if (next) next.focus();
@@ -347,41 +277,66 @@ const Tutorial = (() => {
 
     function open(startAt) {
         if (view.open) return;
+        // The chart is a modal of its own. Close it first so it is never left behind.
+        if (typeof ProgressUI !== 'undefined' && ProgressUI.closeChart) ProgressUI.closeChart({ restoreFocus: false });
         if (!view.card) build();
         view.open = true;
         view.opener = document.activeElement;
         view.index = clampIndex(startAt || 0);
         view.card.hidden = false;
         document.body.classList.add('tut-open');
+        view.release = Inert.lock([view.dim, view.ring, view.card]);
         document.addEventListener('keydown', onKey, true);
         window.addEventListener('resize', place);
         window.addEventListener('scroll', place, true);
-        view.timer = setInterval(place, 250); // targets move during deal animations
+        view.timer = setInterval(place, 250);
         render();
     }
 
     function close() {
         if (!view.open) return;
         view.open = false;
-        detachTarget();
         clearInterval(view.timer);
         document.removeEventListener('keydown', onKey, true);
         window.removeEventListener('resize', place);
         window.removeEventListener('scroll', place, true);
         view.card.hidden = true;
         view.ring.hidden = true;
-        view.tag.hidden = true;
         view.dim.hidden = true;
         document.body.classList.remove('tut-open');
+        if (view.release) view.release();
+        view.release = null;
         markSeen(storage());
-        const back = view.opener && document.contains(view.opener) ? view.opener : document.getElementById('how-btn');
+        const opener = view.opener;
+        const usable = opener && opener !== document.body && document.contains(opener) && !opener.closest('[hidden]');
+        const back = usable ? opener : document.getElementById('help-btn');
         if (back && back.focus) back.focus();
+    }
+
+    function applyHowLink() {
+        const wrap = document.getElementById('how-wrap');
+        if (wrap) wrap.hidden = isHowLinkHidden(storage());
     }
 
     function init() {
         const how = document.getElementById('how-btn');
         if (how) how.addEventListener('click', () => open(0));
-        if (shouldAutoStart(storage())) setTimeout(() => open(0), 400);
+        const help = document.getElementById('help-btn');
+        if (help) help.addEventListener('click', () => open(0));
+        const hide = document.getElementById('how-hide-btn');
+        if (hide) {
+            hide.addEventListener('click', () => {
+                setHowLinkHidden(storage(), true);
+                applyHowLink();
+                if (help) help.focus();
+            });
+        }
+        applyHowLink();
+        if (shouldAutoStart(storage())) {
+            // Remember at once, so a reload mid-tutorial does not start it again.
+            markSeen(storage());
+            setTimeout(() => open(0), 400);
+        }
     }
 
     if (typeof document !== 'undefined') {
@@ -390,6 +345,7 @@ const Tutorial = (() => {
 
     return {
         STORAGE_KEY,
+        HOW_KEY,
         STEPS,
         nextTabStop,
         countSentences,
@@ -398,6 +354,8 @@ const Tutorial = (() => {
         wasSeen,
         markSeen,
         shouldAutoStart,
+        isHowLinkHidden,
+        setHowLinkHidden,
         open,
         close,
     };
