@@ -24,6 +24,38 @@
                 </div>
             </div>
 
+            <!-- Learning progress -->
+            <section id="progress-panel" aria-label="Learning progress">
+                <div class="progress-head">
+                    <span id="rank-name" class="rank-name">Rookie</span>
+                    <span id="level-name" class="level-name">Level 1</span>
+                    <span id="streak-display" class="streak-display" title="Best streak: 0">Streak: 0</span>
+                </div>
+                <div id="progress-bar" class="progress-bar" role="progressbar" aria-label="Basic strategy learned"
+                     aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0% of basic strategy learned">
+                    <div id="progress-fill" class="progress-fill"></div>
+                </div>
+                <div id="progress-text" class="progress-text">0% of basic strategy learned</div>
+                <div class="progress-actions">
+                    <button id="how-btn" class="how-btn" type="button">How it works</button>
+                    <button id="chart-toggle-btn" class="reset-btn" type="button" aria-expanded="false" aria-controls="progress-chart">Chart</button>
+                </div>
+                <div id="progress-chart" class="progress-chart" hidden>
+                    <p class="chart-legend">&#10003; mastered &middot; ! needs review &middot; ~ learning &middot; &middot; not seen &middot; &asymp; close call</p>
+                    <div id="heat-map" class="heat-wrap"></div>
+                    <ul id="level-list" class="level-list"></ul>
+                    <div class="reset-progress-row">
+                        <button id="reset-progress-btn" class="reset-btn" type="button">Reset progress</button>
+                        <span id="reset-progress-confirm" hidden>
+                            <span class="reset-ask">Erase all progress?</span>
+                            <button id="reset-progress-yes" class="reset-btn reset-yes" type="button">Yes, erase</button>
+                            <button id="reset-progress-no" class="reset-btn" type="button">Keep it</button>
+                        </span>
+                    </div>
+                </div>
+            </section>
+            <div id="levelup-banner" class="levelup-banner" role="status" aria-live="polite" hidden></div>
+
             <!-- Dealer area -->
             <div id="dealer-area">
                 <div class="label">Dealer</div>
@@ -65,6 +97,8 @@
                 <span id="hint-text" class="hint-text"></span>
                 <div id="feedback-text" class="feedback-text"></div>
                 <div id="explanation-text" class="explanation-text"></div>
+                <div id="spot-note" class="spot-note" aria-live="polite"></div>
+                <div id="why-card" class="why-card" hidden></div>
             </div>
 
             <!-- Betting controls -->
@@ -104,6 +138,8 @@
                     <div class="label">Drill Mode</div>
                     <button id="drill-exit-btn" class="reset-btn">Exit Drill</button>
                 </div>
+                <div id="drill-levels" class="drill-levels"></div>
+                <div id="drill-rules" class="spot-note">Late surrender is offered. The dealer hits soft 17.</div>
                 <div id="drill-table">
                     <div class="drill-area">
                         <div class="label">Dealer</div>
@@ -120,8 +156,12 @@
                     <button class="action-btn drill-action-btn" data-action="S">Stand</button>
                     <button class="action-btn drill-action-btn" data-action="D">Double</button>
                     <button class="action-btn drill-action-btn" data-action="P">Split</button>
+                    <button class="action-btn drill-action-btn" data-action="R">Surrender</button>
                 </div>
-                <div id="drill-feedback" class="drill-feedback"></div>
+                <div id="drill-feedback" class="drill-feedback" aria-live="polite"></div>
+                <div id="drill-because" class="explanation-text"></div>
+                <div id="drill-spot-note" class="spot-note" aria-live="polite"></div>
+                <div id="drill-why-card" class="why-card" hidden></div>
                 <div id="drill-stats" class="drill-stats"></div>
                 <div id="drill-weak-spots" class="drill-weak-spots" style="display:none;"></div>
                 <button id="drill-next-btn" class="action-btn deal" style="display:none;">Next</button>
@@ -135,10 +175,16 @@
     <script src="js/hand.js"></script>
     <script src="js/payout.js"></script>
     <script src="js/strategy.js"></script>
+    <script src="js/closecalls.js"></script>
     <script src="js/counting.js"></script>
     <script src="js/game.js"></script>
+    <script src="js/progress.js"></script>
+    <script src="js/explain.js"></script>
+    <script src="js/decision.js"></script>
     <script src="js/drill.js"></script>
     <script src="js/ui.js"></script>
+    <script src="js/progress-ui.js"></script>
+    <script src="js/tutorial.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

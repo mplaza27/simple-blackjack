@@ -9,9 +9,31 @@
     const counter = new CardCounter(shoe.numDecks);
     const drill = new DrillMode();
 
-    let currentOptimal = null;
-    let hintRevealed = false;
-    let feedbackShown = false;
+    let progress = Progress.fresh();
+    let drillAnswered = false;
+
+    function storage() {
+        try {
+            return window.localStorage;
+        } catch (e) {
+            return null; // blocked (private mode, disabled cookies)
+        }
+    }
+
+    /** Apply one decision to the learning progress, save it, redraw. */
+    function applyProgress(key, status, hint) {
+        if (!key) return { ignored: true };
+        const r = Progress.recordDecision(progress, key, status, { hint });
+        progress = r.state;
+        Progress.save(storage(), progress);
+        ProgressUI.render(progress);
+        if (r.info.levelUp) ProgressUI.showLevelUp(r.info.levelUp);
+        return r.info;
+    }
+
+    // One open decision at a time. It owns the "hint shown" flag, so a redraw
+    // cannot clear it and a player action is judged once.
+    const decision = Decision.create();
     let countedCardCount = 0;
     let actionLocked = false;
     let moveNumber = 0;
@@ -52,51 +74,44 @@
         }
     }
 
-    function computeOptimal() {
+    /** Open a decision when the player has a spot to play, otherwise close it. */
+    function syncDecision() {
         if (game.state === GameState.PLAYER_TURN && game.playerHand && game.dealerUpcard()) {
-            currentOptimal = Strategy.getOptimalAction(game.playerHand, game.dealerUpcard());
+            decision.begin(); // does nothing when one is already open
         } else {
-            currentOptimal = null;
+            decision.close();
         }
-        hintRevealed = false;
     }
 
+    /**
+     * Judge and record a player action. Only the action buttons call this, so
+     * the game moving on by itself (a bust, split Aces, the dealer playing)
+     * is never scored.
+     */
     function recordAction(actionCode) {
-        if (!currentOptimal || feedbackShown) return;
+        const hand = game.playerHand;
+        const upcard = game.dealerUpcard();
+        const judged = decision.judge(game, actionCode);
+        if (!judged) return;
+        const ev = judged.ev;
         moveNumber++;
-        const type = Strategy.handType(game.playerHand);
-        const breakdown = Strategy.getFrequencyBreakdown(game.playerHand);
-        const playerActionName = Strategy.ACTION_NAMES[actionCode];
+        const type = Strategy.handType(hand);
         const prefix = moveNumber > 1 ? 'Move ' + moveNumber + ': ' : '';
 
-        // Check if it's a close call: only Hit vs Stand, both at 40%+
-        let isClose = false;
-        const bothHitStand = (actionCode === 'H' || actionCode === 'S') &&
-                             (currentOptimal === 'H' || currentOptimal === 'S');
-        if (breakdown && bothHitStand && actionCode !== currentOptimal) {
-            const match = breakdown.match(new RegExp(playerActionName + '\\s+(\\d+)%'));
-            if (match && parseInt(match[1], 10) >= 40) {
-                isClose = true;
-            }
-        }
-
-        // Count close calls as correct for accuracy
-        const wasCorrect = actionCode === currentOptimal;
-        const countAsCorrect = wasCorrect || isClose;
-        tracker.record(type, countAsCorrect);
+        // "Also fine" close-call plays count as correct for accuracy
+        tracker.record(type, ev.status !== 'wrong');
 
         // Track misplays for session summary
-        if (!wasCorrect && !isClose) {
-            const hand = game.playerHand;
-            const upcard = game.dealerUpcard();
+        if (ev.status === 'wrong') {
             const handStr = hand.cards.map(c => c.toString()).join(', ');
-            const upcardStr = upcard.toString();
-            tracker.recordMisplay(handStr, upcardStr, playerActionName, Strategy.ACTION_NAMES[currentOptimal], type);
+            tracker.recordMisplay(handStr, upcard.toString(), Explain.ACTION_NAMES[actionCode], ev.bestName, type);
         }
 
-        UI.showFeedback(wasCorrect, prefix + Strategy.ACTION_NAMES[currentOptimal], breakdown, playerActionName);
+        // Progress updates silently in Play mode: no hint unless the player asked
+        const info = applyProgress(ev.key, ev.status, judged.hint);
+
+        UI.showFeedback(ev, info, prefix);
         UI.updateAccuracy(tracker);
-        feedbackShown = true;
     }
 
     function updateAll() {
@@ -122,13 +137,11 @@
             const prevState = game.state;
             game.stand();
             countNewCards();
-            computeOptimal();
+            syncDecision();
 
             if (game.state === GameState.PLAYER_TURN) {
                 // More hands to play
-                feedbackShown = false;
                 moveNumber = 0;
-                UI.clearFeedback();
                 updateAll();
                 actionLocked = false;
             } else {
@@ -150,7 +163,7 @@
             UI._hideSectionInstant(UI.elements.actionButtons);
 
             countNewCards();
-            computeOptimal();
+            syncDecision();
 
             UI._animatingDealer = true;
             await UI.revealHoleCard(game);
@@ -165,7 +178,30 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         UI.init();
+        ProgressUI.init();
+        progress = Progress.load(storage());
+        ProgressUI.render(progress);
         updateAll();
+
+        // Progress chart + reset
+        document.getElementById('chart-toggle-btn').addEventListener('click', () => {
+            ProgressUI.toggleChart(progress);
+        });
+        document.getElementById('reset-progress-btn').addEventListener('click', () => {
+            ProgressUI.showResetConfirm(true);
+            document.getElementById('reset-progress-no').focus();
+        });
+        document.getElementById('reset-progress-no').addEventListener('click', () => {
+            ProgressUI.showResetConfirm(false);
+            document.getElementById('reset-progress-btn').focus();
+        });
+        document.getElementById('reset-progress-yes').addEventListener('click', () => {
+            progress = Progress.fresh();
+            Progress.clear(storage());
+            ProgressUI.showResetConfirm(false);
+            ProgressUI.render(progress);
+            document.getElementById('reset-progress-btn').focus();
+        });
 
         // Count display toggle
         document.getElementById('count-display').addEventListener('click', () => {
@@ -226,8 +262,8 @@
             countedCardCount = 0;
             countNewCards();
             UI.hideCount();
+            decision.close();
 
-            feedbackShown = false;
             moveNumber = 0;
             UI.clearFeedback();
             UI.clearHint();
@@ -257,7 +293,7 @@
                 UI._animatingDealer = false;
             }
 
-            computeOptimal();
+            syncDecision();
             UI.update(game);
             actionLocked = false;
         });
@@ -280,7 +316,7 @@
                 actionLocked = false;
                 checkCountQuiz();
             } else {
-                computeOptimal();
+                syncDecision();
                 updateAll();
                 actionLocked = false;
             }
@@ -304,7 +340,7 @@
                 actionLocked = false;
                 checkCountQuiz();
             } else {
-                computeOptimal();
+                syncDecision();
                 updateAll();
                 actionLocked = false;
             }
@@ -312,7 +348,8 @@
 
         // Coach button — show full contextual advice (toggleable)
         document.getElementById('hint-btn').addEventListener('click', () => {
-            if (currentOptimal) {
+            // A hint on an open decision means it earns no mastery credit
+            if (decision.revealHint()) {
                 UI.showCoach(game, counter);
             }
         });
@@ -321,6 +358,7 @@
         document.getElementById('hit-btn').addEventListener('click', () => {
             if (game.state !== GameState.PLAYER_TURN || actionLocked) return;
             recordAction('H');
+            const handBefore = game.activeHandIndex;
             game.hit();
             countNewCards();
 
@@ -329,8 +367,13 @@
                 updateAll();
 
                 if (game.state === GameState.PLAYER_TURN) {
-                    feedbackShown = false;
-                    computeOptimal();
+                    if (game.activeHandIndex !== handBefore) {
+                        // A bust moved play to the next split hand: the next
+                        // decision counts from move 1. The verdict just shown
+                        // stays visible until that decision is made.
+                        moveNumber = 0;
+                    }
+                    syncDecision();
                 } else if (game.state === GameState.DEALER_TURN || game.state === GameState.RESOLUTION) {
                     // All hands resolved
                     checkCountQuiz();
@@ -349,8 +392,7 @@
                 if (UI.elements.splitBtn) UI.elements.splitBtn.disabled = true;
                 if (UI.elements.surrenderBtn) UI.elements.surrenderBtn.disabled = true;
 
-                feedbackShown = false;
-                computeOptimal();
+                syncDecision();
 
                 if (game.state === GameState.RESOLUTION) {
                     UI.update(game);
@@ -363,6 +405,7 @@
         document.getElementById('double-btn').addEventListener('click', async () => {
             if (game.state !== GameState.PLAYER_TURN || actionLocked) return;
             if (game.playerHand.cards.length !== 2) return;
+            if (!Explain.contextFor(game).canDouble) return;
             actionLocked = true;
             recordAction('D');
 
@@ -373,10 +416,8 @@
                 // Split hand double
                 updateAll();
                 if (game.state === GameState.PLAYER_TURN) {
-                    feedbackShown = false;
                     moveNumber = 0;
-                    UI.clearFeedback();
-                    computeOptimal();
+                    syncDecision();
                     actionLocked = false;
                 } else {
                     // All hands done
@@ -411,7 +452,7 @@
 
             // Dealer plays (auto-stand after double)
             UI._hideSectionInstant(UI.elements.actionButtons);
-            computeOptimal();
+            syncDecision();
 
             UI._animatingDealer = true;
             await UI.revealHoleCard(game);
@@ -426,24 +467,24 @@
         // Split
         document.getElementById('split-btn').addEventListener('click', () => {
             if (game.state !== GameState.PLAYER_TURN || actionLocked) return;
-            if (!game.playerHand.isPair()) return;
+            const ctx = Explain.contextFor(game);
+            if (!ctx.canSplit) return;
             recordAction('P');
 
             game.split();
             countNewCards();
 
-            feedbackShown = false;
             moveNumber = 0;
-            UI.clearFeedback();
-            computeOptimal();
+            syncDecision();
             updateAll();
         });
 
         // Surrender
         document.getElementById('surrender-btn').addEventListener('click', () => {
             if (game.state !== GameState.PLAYER_TURN || actionLocked) return;
-            if (game.playerHand.cards.length !== 2) return;
-            recordAction('S'); // surrender isn't in basic strategy tables, treat as stand-like
+            const ctx = Explain.contextFor(game);
+            if (!ctx.canSurrender) return;
+            recordAction('R');
             game.surrender();
             countNewCards();
             updateAll();
@@ -463,20 +504,25 @@
             // Dismiss count quiz if showing
             UI.dismissCountQuiz();
             game.newHand();
-            currentOptimal = null;
-            feedbackShown = false;
+            decision.close();
             countedCardCount = 0;
             updateAll();
         });
 
         // Count quiz submit
-        document.getElementById('count-quiz-submit').addEventListener('click', () => {
-            UI.checkCountQuizAnswer(counter);
-        });
+        function submitCountQuiz() {
+            const correct = UI.checkCountQuizAnswer(counter);
+            if (correct === null) return;
+            progress = Progress.recordCountCheck(progress, correct).state;
+            Progress.save(storage(), progress);
+            ProgressUI.render(progress);
+        }
+
+        document.getElementById('count-quiz-submit').addEventListener('click', submitCountQuiz);
 
         document.getElementById('count-quiz-input').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
-                UI.checkCountQuizAnswer(counter);
+                submitCountQuiz();
             }
         });
 
@@ -488,7 +534,9 @@
 
         document.getElementById('drill-toggle-btn').addEventListener('click', () => {
             if (drill.active) return;
-            drill.start();
+            drill.start(progress); // targets weak cells in unlocked levels
+            drillAnswered = false;
+            setDrillButtons(true);
             UI.showDrillMode();
             UI.renderDrillHand(drill);
             UI.updateDrillStats(drill);
@@ -501,23 +549,34 @@
             updateAll();
         });
 
-        // Drill action buttons
+        function setDrillButtons(enabled) {
+            document.querySelectorAll('.drill-action-btn').forEach(b => { b.disabled = !enabled; });
+        }
+
+        // Drill action buttons (one answer per hand)
         document.querySelectorAll('.drill-action-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                if (!drill.active || !drill.currentHand) return;
+                if (!drill.active || !drill.currentHand || drillAnswered) return;
                 const actionCode = btn.dataset.action;
                 const result = drill.answer(actionCode);
                 if (result) {
-                    UI.showDrillFeedback(result);
+                    drillAnswered = true;
+                    setDrillButtons(false);
+                    const info = applyProgress(result.key, result.status, false);
+                    UI.showDrillFeedback(result, info);
                     UI.updateDrillStats(drill);
-                    document.getElementById('drill-next-btn').style.display = 'inline-block';
+                    const next = document.getElementById('drill-next-btn');
+                    next.style.display = 'inline-block';
+                    next.focus();
                 }
             });
         });
 
         document.getElementById('drill-next-btn').addEventListener('click', () => {
             if (!drill.active) return;
-            drill.generateHand();
+            drill.generateHand(progress);
+            drillAnswered = false;
+            setDrillButtons(true);
             UI.renderDrillHand(drill);
             document.getElementById('drill-next-btn').style.display = 'none';
         });

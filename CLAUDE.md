@@ -71,7 +71,8 @@ Three lookups keyed by dealer upcard (2–A):
 2. **Soft totals** (A,2 through A,9): Hit / Stand / Double
 3. **Pairs** (2,2 through A,A): Split / Hit / Stand / Double
 
-Rules: 6-deck, dealer hits soft 17 (H17), double after split allowed.
+Rules: 6-deck, dealer hits soft 17 (H17), double after split allowed, late surrender.
+Hard 11 vs Ace is Double. When doubling is not allowed: Hit, except soft 18 vs 2-6 and soft 19 vs 6 (Stand).
 
 ### Best Move Hint
 - The optimal action is computed but **hidden by default**.
@@ -119,6 +120,26 @@ Rules: 6-deck, dealer hits soft 17 (H17), double after split allowed.
 
 ---
 
+## Learning Progress
+
+- **Cells**: hard 8-17 (8 = "8 or less"), soft A2-A9 and pairs, each vs dealer 2-A. That is 280 chart spots, merged into **196 cells** (68 hard, 61 soft, 67 pair). Neighbouring dealer cards merge (2-3 and 4-6, all of hard 17 vs 2-10, tens vs 2-4 and 7-A) only when the chart play AND the close-call entry are identical. Cell keys look like `hard:16:10` or `hard:12:5-6`; each cell has `cols`. Hands outside the chart (hard 18+, soft 21) are not tracked.
+- **Earned mastery**: 2 correct decisions in a row with no hint earn a cell. An earned cell stays earned and never lowers the overall %. A later wrong move marks it "needs review" (heat map `!`, drilled first). Getting it right 2 times in a row again clears the review flag. A wrong move or revealed hint (Coach) resets the cell streak. "Also fine" changes nothing.
+- **One open decision**: `decision.js` tracks the spot being played and the hint flag. `begin()` is idempotent. Only the action buttons call `judge()`, so auto-stands (split Aces, a bust, the dealer playing) are never scored. Do not add `recordAction` calls elsewhere.
+- **Judging**: always use `Explain.evaluate(hand, upcard, action, Explain.contextFor(game))`. It returns `best | also | wrong`, the `because` line and the Why card. Do not re-implement close-call logic.
+- **What earns credit**: `ev.key` is the cell a decision may score, or `null`. It is `null` when the cell's own play was not available: a Double blocked by a 3rd card or chips, a Split blocked by 3 hands or chips (the pair is judged as its hard or soft total), or a surrender spot where surrender is not offered. Such a move is still judged and shown, but it neither earns nor resets a cell.
+- **Close calls** live in `static/js/closecalls.js` (`CloseCalls.TABLE`, raw `kind:row:dealer` keys). Texts are qualitative and at most two short sentences. No invented numbers. Add a unit test when you add one.
+- **Surrender** is the best play (when offered, first two cards) at hard 15 vs 10/A, 16 vs 9/10/A, 17 vs A and 8,8 vs A; the table play stays "also fine" where the chart allows. `Strategy.getOptimalAction` is unchanged (no-surrender chart).
+- **Drill and surrender (HUMAN DECISION, final)**: Drill keeps `canSurrender: true`, clearly labelled ("Late surrender is offered", surrender spots marked). There is no toggle. On a surrender spot the table play is "also fine" and earns no credit; only Surrender earns the cell.
+- **Levels**: 1 hard 12-17 (39 cells), 2 soft (61), 3 pairs (67), 4 hard 8-and-below/9/10/11 (29), 5 count checks. Next level at 90%. Unlocks are sticky.
+- **Illustrious 18**: `Strategy.ILLUSTRIOUS_18` holds 11 entries (6 decks, H17), each with direction, index, hand and upcard. #9, #11, #13, #14, #16, #17 and #18 are left out because H17 sources disagree or basic strategy already makes the play. The Coach shows a "Count play" line only through `Strategy.getDeviation`, so it agrees with the Why cards.
+- **Soft 18 vs 9/10/A**: Hit only. Stand is wrong (not "also fine").
+- **Storage**: `bj-learn-progress-v2` (progress; v1 progress is dropped), `bj-learn-tutorial-v1` (tutorial seen). Corrupt data gives fresh progress.
+- **Realism**: in Play, the hint stays hidden and progress updates in the background. Drill shows the level goals.
+
+## Tutorial
+
+`tutorial.js` shows 5 steps with a glowing ring on the real element. Step 5 says to finish the hand when Drill and Summary are hidden mid-hand. Escape skips. Reduced motion uses a static thick outline. Every text block is at most two short sentences (tested).
+
 ## Drill Mode
 
 Quick-fire strategy quiz, no full game:
@@ -143,7 +164,11 @@ simple-blackjack/
 │       ├── strategy.js      # Basic strategy lookup tables
 │       ├── counting.js      # Hi-Lo running/true count
 │       ├── payout.js        # Bet resolution logic
-│       ├── drill.js         # Drill mode logic
+│       ├── drill.js         # Drill mode logic (targets weak cells)
+│       ├── progress.js      # Learning progress: cells, mastery, levels, persistence (pure)
+│       ├── explain.js       # Close calls, "because" lines, evaluate() (pure)
+│       ├── progress-ui.js   # Progress bar, heat map, level-up banner, Why card
+│       ├── tutorial.js      # Landing tutorial (spotlight walkthrough)
 │       ├── ui.js            # DOM rendering, animations
 │       └── app.js           # Entry point, event wiring
 ├── tests/
@@ -163,7 +188,7 @@ simple-blackjack/
 - All game logic in vanilla JS under `static/js/`.
 - Python is dev-only: strategy table validation, fixture generation.
 - All game state managed client-side; no server at runtime.
-- Tests: JS unit (~40), pytest (~5), Playwright E2E (~25), visual regression (~8).
+- Tests: JS unit (vitest, 372; jsdom drives the real page for feedback and Tab tests), pytest (7). Playwright E2E is not set up yet.
 
 ### Running Tests
 

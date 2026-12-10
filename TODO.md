@@ -48,6 +48,32 @@ Tracks remaining work aligned with the PRD. Updated 2026-03-19.
 
 ---
 
+### Phase 8: Learning Progress
+- [x] Pure progress logic (`progress.js`): cells, mastery, streaks, levels, persistence with corruption handling
+- [x] Progress bar, rank, streak, heat map, level list, level-up banner, reset with confirm
+- [x] Close calls with "Also fine" and Why cards (`explain.js`), one-line "because" per decision
+- [x] Drill targets weak cells of unlocked levels, shows level goals, has Surrender
+- [x] Landing tutorial (`tutorial.js`), "How it works" button, first-visit memory
+- [x] Fix hard 11 vs A (H17 = Double); Stand fallback for soft 18/19 when doubling is not allowed
+- [x] Unit tests: progress, explain, tutorial
+
+### Phase 8 fix round 1
+- [x] Earned mastery (stays earned, needs-review flag, re-earn), threshold 2 in a row
+- [x] 196 cells: merged dealer groups, `bj-learn-progress-v2`
+- [x] Illustrious 18 corrected (11 entries) and tested per entry; Coach agrees with the Why cards
+- [x] Decision tracker (`decision.js`): one source of truth, hint flag cannot be cleared by a redraw
+- [x] Tutorial glow ring never hidden behind the card on phones; not `aria-modal`
+- [x] Soft 18 vs 9/10/A fixed; 8,8 vs A surrender; chips reason; 7 dealer wording
+- [ ] Playwright E2E for the tutorial and the play flow (no e2e config yet)
+
+### Phase 8 fix round 3
+- [x] Doubling blocked by chips or a 3rd card, an unavailable Split, and a surrender spot without surrender: the decision is judged but credits no cell (`ev.key` is null)
+- [x] Split: `Explain.contextFor` has `canSplit`, shared with the Split button
+- [x] Hit that busts into the next split hand resets the move number and feedback
+- [x] Coach: no count play or frequency line when Surrender is best; frequency line labelled; 5,5 gets the hard 10 count deviations
+- [x] Drill shows the rules in force and marks surrender spots
+- [x] Tutorial step 5 says "finish this hand" when its target is hidden
+
 ## Remaining
 
 ### Polish
@@ -56,12 +82,14 @@ Tracks remaining work aligned with the PRD. Updated 2026-03-19.
 - [ ] Sound effects (8-bit card deal, win/lose)
 - [ ] Chip stack visual for bankroll
 - [ ] Shuffling indicator animation
-- [ ] localStorage for persisting stats across sessions
+- [ ] localStorage for persisting accuracy stats across sessions (learning progress is done)
 
 ### Testing
 - [ ] JS unit tests for split/insurance/surrender/drill
 - [ ] Playwright E2E for advanced actions
 - [ ] Playwright E2E for drill mode
+- [ ] Playwright E2E for tutorial and progress bar (only a manual browser smoke test was done)
+- [x] Review `ILLUSTRIOUS_18` data (done: 11 kept entries, one test each; #9, #11, #13, #14, #16, #17, #18 removed)
 - [ ] Mobile viewport E2E test
 - [ ] Cross-browser testing
 - [ ] Visual regression baselines

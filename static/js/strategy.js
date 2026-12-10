@@ -23,7 +23,7 @@ const Strategy = (() => {
         8:  { '2':'H','3':'H','4':'H','5':'H','6':'H','7':'H','8':'H','9':'H','10':'H','A':'H' },
         9:  { '2':'H','3':'D','4':'D','5':'D','6':'D','7':'H','8':'H','9':'H','10':'H','A':'H' },
         10: { '2':'D','3':'D','4':'D','5':'D','6':'D','7':'D','8':'D','9':'D','10':'H','A':'H' },
-        11: { '2':'D','3':'D','4':'D','5':'D','6':'D','7':'D','8':'D','9':'D','10':'D','A':'H' },
+        11: { '2':'D','3':'D','4':'D','5':'D','6':'D','7':'D','8':'D','9':'D','10':'D','A':'D' },
         12: { '2':'H','3':'H','4':'S','5':'S','6':'S','7':'H','8':'H','9':'H','10':'H','A':'H' },
         13: { '2':'S','3':'S','4':'S','5':'S','6':'S','7':'H','8':'H','9':'H','10':'H','A':'H' },
         14: { '2':'S','3':'S','4':'S','5':'S','6':'S','7':'H','8':'H','9':'H','10':'H','A':'H' },
@@ -71,6 +71,18 @@ const Strategy = (() => {
     };
 
     /**
+     * Fallback when the table says Double but doubling is not allowed.
+     * Soft 18 (A,7) vs 2-6 and soft 19 (A,8) vs 6 are "Ds": Stand if you
+     * cannot double. Every other Double falls back to Hit.
+     * softKey is the non-Ace value (2-9), or null for hard/pair hands.
+     */
+    function doubleFallback(softKey, dk) {
+        if (softKey === 7) return 'S';
+        if (softKey === 8 && dk === '6') return 'S';
+        return 'H';
+    }
+
+    /**
      * Normalize dealer upcard to lookup key.
      * Face cards (J/Q/K) map to '10', Ace to 'A'.
      */
@@ -97,12 +109,17 @@ const Strategy = (() => {
     /**
      * Get the optimal action for a hand vs dealer upcard.
      * Returns action code: 'H', 'S', 'D', or 'P'.
+     * opts.noSplit === true plays a pair as its hard or soft total (the Split
+     * button is unavailable), so it never returns 'P'.
      */
-    function getOptimalAction(hand, dealerUpcard) {
+    function getOptimalAction(hand, dealerUpcard, opts) {
         const dk = dealerKey(dealerUpcard);
         if (!dk) return null;
 
-        const type = handType(hand);
+        let type = handType(hand);
+        if (type === 'pair' && opts && opts.noSplit === true) {
+            type = hand.isSoft() ? 'soft' : 'hard';
+        }
         const canDouble = hand.cards.length === 2;
 
         if (type === 'pair') {
@@ -110,7 +127,7 @@ const Strategy = (() => {
             const pairRow = PAIRS[rank];
             if (pairRow) {
                 let action = pairRow[dk];
-                if (action === 'D' && !canDouble) action = 'H';
+                if (action === 'D' && !canDouble) action = doubleFallback(null, dk);
                 return action;
             }
         }
@@ -121,11 +138,12 @@ const Strategy = (() => {
                 const softRow = SOFT[softKey];
                 if (softRow) {
                     let action = softRow[dk];
-                    if (action === 'D' && !canDouble) action = 'H';
+                    if (action === 'D' && !canDouble) action = doubleFallback(softKey, dk);
                     return action;
                 }
             }
             if (softKey >= 10) return 'S';
+            if (softKey === 1) return 'H'; // A,A that cannot split: soft 12
         }
 
         // Hard total lookup
@@ -135,7 +153,7 @@ const Strategy = (() => {
         const hardRow = HARD[total];
         if (hardRow) {
             let action = hardRow[dk];
-            if (action === 'D' && !canDouble) action = 'H';
+            if (action === 'D' && !canDouble) action = doubleFallback(null, dk);
             return action;
         }
 
@@ -184,8 +202,11 @@ const Strategy = (() => {
                     action = row ? row[dk] : 'H';
                 }
             }
-            // Downgrade Double to Hit if can't double (3+ cards)
-            if (action === 'D' && !canDouble) action = 'H';
+            // Downgrade Double if can't double (3+ cards)
+            if (action === 'D' && !canDouble) {
+                const sk = type === 'soft' ? hand.score() - 11 : null;
+                action = doubleFallback(sk, dk);
+            }
             counts[action] = (counts[action] || 0) + 1;
         }
 
@@ -202,29 +223,35 @@ const Strategy = (() => {
     }
 
     /**
-     * Illustrious 18 — count-based strategy deviations.
-     * Each entry: { hand, dealer, tc, action, defaultAction, description }
-     * "tc" = minimum true count to deviate.
+     * Illustrious 18 (Hi-Lo) — count-based deviations from basic strategy.
+     * Source: Schlesinger, Blackjack Attack (6 decks, S17), checked against
+     * two published H17 charts (Blackjack Apprenticeship H17 chart, 2018, and
+     * blackjacktrainer.fyi 6-deck H17). Only entries that are right for this
+     * table's rules (H17) are kept.
+     *
+     * Each entry: { id, hand, dealer, index, when, play, basic, desc }
+     *   hand     'Hard N', '10-10' or 'Insurance'
+     *   when     'gte': play the deviation at a true count >= index
+     *            'lt':  play the deviation at a true count <  index
+     *   play     the deviation; basic is the table play it replaces
+     * id is the entry's number in the published list.
+     *
+     * Left out on purpose (sources disagree or the play is already basic
+     * strategy for H17): #9 11 vs A, #11 10 vs A, #13 16 vs 9, #14 13 vs 2,
+     * #16 12 vs 5, #17 12 vs 6, #18 13 vs 3.
      */
     const ILLUSTRIOUS_18 = [
-        { id: 1,  hand: 'Insurance',   dealer: 'A',  tc: 3,  action: 'Insure',  defaultAction: 'No',     desc: 'Take insurance at TC +3' },
-        { id: 2,  hand: 'Hard 16',     dealer: '10', tc: 0,  action: 'S',       defaultAction: 'H',      desc: '16 vs 10: Stand at TC ≥ 0' },
-        { id: 3,  hand: 'Hard 15',     dealer: '10', tc: 4,  action: 'S',       defaultAction: 'H',      desc: '15 vs 10: Stand at TC +4' },
-        { id: 4,  hand: '10-10',       dealer: '5',  tc: 5,  action: 'P',       defaultAction: 'S',      desc: '10s vs 5: Split at TC +5' },
-        { id: 5,  hand: '10-10',       dealer: '6',  tc: 4,  action: 'P',       defaultAction: 'S',      desc: '10s vs 6: Split at TC +4' },
-        { id: 6,  hand: 'Hard 10',     dealer: '10', tc: 4,  action: 'D',       defaultAction: 'H',      desc: '10 vs 10: Double at TC +4' },
-        { id: 7,  hand: 'Hard 12',     dealer: '3',  tc: 2,  action: 'S',       defaultAction: 'H',      desc: '12 vs 3: Stand at TC +2' },
-        { id: 8,  hand: 'Hard 12',     dealer: '2',  tc: 3,  action: 'S',       defaultAction: 'H',      desc: '12 vs 2: Stand at TC +3' },
-        { id: 9,  hand: 'Hard 11',     dealer: 'A',  tc: 1,  action: 'D',       defaultAction: 'H',      desc: '11 vs A: Double at TC +1' },
-        { id: 10, hand: 'Hard 9',      dealer: '2',  tc: 1,  action: 'D',       defaultAction: 'H',      desc: '9 vs 2: Double at TC +1' },
-        { id: 11, hand: 'Hard 10',     dealer: 'A',  tc: 4,  action: 'D',       defaultAction: 'H',      desc: '10 vs A: Double at TC +4' },
-        { id: 12, hand: 'Hard 9',      dealer: '7',  tc: 3,  action: 'D',       defaultAction: 'H',      desc: '9 vs 7: Double at TC +3' },
-        { id: 13, hand: 'Hard 16',     dealer: '9',  tc: 5,  action: 'S',       defaultAction: 'H',      desc: '16 vs 9: Stand at TC +5' },
-        { id: 14, hand: 'Hard 13',     dealer: '2',  tc: -1, action: 'H',       defaultAction: 'S',      desc: '13 vs 2: Hit at TC −1' },
-        { id: 15, hand: 'Hard 12',     dealer: '4',  tc: 0,  action: 'S',       defaultAction: 'H',      desc: '12 vs 4: Stand at TC ≥ 0' },
-        { id: 16, hand: 'Hard 12',     dealer: '5',  tc: -2, action: 'S',       defaultAction: 'H',      desc: '12 vs 5: Stand at TC −2' },
-        { id: 17, hand: 'Hard 12',     dealer: '6',  tc: -1, action: 'S',       defaultAction: 'H',      desc: '12 vs 6: Stand at TC −1' },
-        { id: 18, hand: 'Hard 13',     dealer: '3',  tc: -2, action: 'H',       defaultAction: 'S',      desc: '13 vs 3: Hit at TC −2' },
+        { id: 1,  hand: 'Insurance', dealer: 'A',  index: 3, when: 'gte', play: 'Insure', basic: 'No', desc: 'Take insurance at a true count of +3 or higher.' },
+        { id: 2,  hand: 'Hard 16',   dealer: '10', index: 0, when: 'gte', play: 'S', basic: 'H', desc: 'Stand at a true count of 0 or higher.' },
+        { id: 3,  hand: 'Hard 15',   dealer: '10', index: 4, when: 'gte', play: 'S', basic: 'H', desc: 'Stand at a true count of +4 or higher.' },
+        { id: 4,  hand: '10-10',     dealer: '5',  index: 5, when: 'gte', play: 'P', basic: 'S', desc: 'Split at a true count of +5 or higher.' },
+        { id: 5,  hand: '10-10',     dealer: '6',  index: 4, when: 'gte', play: 'P', basic: 'S', desc: 'Split at a true count of +4 or higher.' },
+        { id: 6,  hand: 'Hard 10',   dealer: '10', index: 4, when: 'gte', play: 'D', basic: 'H', desc: 'Double at a true count of +4 or higher.' },
+        { id: 7,  hand: 'Hard 12',   dealer: '3',  index: 2, when: 'gte', play: 'S', basic: 'H', desc: 'Stand at a true count of +2 or higher.' },
+        { id: 8,  hand: 'Hard 12',   dealer: '2',  index: 3, when: 'gte', play: 'S', basic: 'H', desc: 'Stand at a true count of +3 or higher.' },
+        { id: 10, hand: 'Hard 9',    dealer: '2',  index: 1, when: 'gte', play: 'D', basic: 'H', desc: 'Double at a true count of +1 or higher.' },
+        { id: 12, hand: 'Hard 9',    dealer: '7',  index: 3, when: 'gte', play: 'D', basic: 'H', desc: 'Double at a true count of +3 or higher.' },
+        { id: 15, hand: 'Hard 12',   dealer: '4',  index: 0, when: 'lt',  play: 'H', basic: 'S', desc: 'Hit below a true count of 0.' },
     ];
 
     /**
@@ -240,25 +267,40 @@ const Strategy = (() => {
         return { multiplier: 12, label: '12x' };
     }
 
+    /** True when the entry's deviation is the right play at this true count. */
+    function deviationApplies(dev, trueCount) {
+        return dev.when === 'lt' ? trueCount < dev.index : trueCount >= dev.index;
+    }
+
     /**
-     * Check if any Illustrious 18 deviation applies to the current hand.
-     * Returns the deviation object or null.
+     * Return the Illustrious 18 entry whose deviation is the right play for
+     * this hand at this true count, or null. Only a real change from the table
+     * play is returned, so the caller never shows a deviation that matches
+     * basic strategy. A double deviation needs a two-card hand and chips:
+     * pass opts.canDouble === false when doubling is not allowed. Pass
+     * opts.canSplit === false when the pair cannot be split.
      */
-    function getDeviation(hand, dealerUpcard, trueCount) {
+    function getDeviation(hand, dealerUpcard, trueCount, opts) {
         const dk = dealerKey(dealerUpcard);
+        if (!dk) return null;
         const type = handType(hand);
         const total = hand.score();
+        const canDouble = hand.cards.length === 2 && !(opts && opts.canDouble === false);
 
         for (const dev of ILLUSTRIOUS_18) {
             if (dev.dealer !== dk) continue;
 
-            // Match hand description to current hand
-            if (type === 'pair' && hand.cards[0].value === 10 && dev.hand === '10-10') {
-                if (trueCount >= dev.tc) return dev;
+            let match = false;
+            if (dev.hand === '10-10') {
+                match = type === 'pair' && hand.cards[0].value === 10;
+            } else if (dev.hand === 'Hard ' + total) {
+                // A pair of 5s is typed 'pair' but is still a hard 10 that never splits.
+                match = type === 'hard' || (type === 'pair' && hand.cards[0].rank === '5');
             }
-            if (type === 'hard' && dev.hand === 'Hard ' + total) {
-                if (trueCount >= dev.tc) return dev;
-            }
+            if (!match) continue;
+            if (dev.play === 'D' && !canDouble) continue;
+            if (dev.play === 'P' && opts && opts.canSplit === false) continue;
+            if (deviationApplies(dev, trueCount)) return dev;
         }
         return null;
     }
@@ -358,6 +400,7 @@ const Strategy = (() => {
         ILLUSTRIOUS_18,
         dealerKey,
         handType,
+        doubleFallback,
         getOptimalAction,
         getOptimalActionName,
         getFrequencyBreakdown,
