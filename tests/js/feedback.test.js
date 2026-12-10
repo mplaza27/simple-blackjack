@@ -51,6 +51,17 @@ describe('feedback stays visible after the game moves on', () => {
         expect(p.note()).toContain('Streak reset');
     });
 
+    it('a Hit that does not bust a split hand keeps counting moves (Move 2, by design)', async () => {
+        // Split hands can take several decisions, so the "Move N:" prefix keeps
+        // counting until play moves to another hand or the hand ends.
+        const p = await bootPage(['9', '6', '9', '10', '2', '3', '3', '5']);
+        p.click('split-btn');
+        p.click('hit-btn'); // 9,2 = 11 vs 6: Hit is a mistake, hand 1 becomes 14
+        expect(p.verdict()).toBe('Optimal: Double');
+        p.click('hit-btn'); // 14 vs 6: second decision on the same hand
+        expect(p.verdict()).toContain('Move 2: ');
+    });
+
     it('the next decision replaces the old feedback', async () => {
         const p = await bootPage(['9', '6', '9', '10', '7', '3', 'K']);
         p.click('split-btn');

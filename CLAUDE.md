@@ -129,6 +129,7 @@ Hard 11 vs Ace is Double. When doubling is not allowed: Hit, except soft 18 vs 2
 - **What earns credit**: `ev.key` is the cell a decision may score, or `null`. It is `null` when the cell's own play was not available: a Double blocked by a 3rd card or chips, a Split blocked by 3 hands or chips (the pair is judged as its hard or soft total), or a surrender spot where surrender is not offered. Such a move is still judged and shown, but it neither earns nor resets a cell.
 - **Close calls** live in `static/js/closecalls.js` (`CloseCalls.TABLE`, raw `kind:row:dealer` keys). Texts are qualitative and at most two short sentences. No invented numbers. Add a unit test when you add one.
 - **Surrender** is the best play (when offered, first two cards) at hard 15 vs 10/A, 16 vs 9/10/A, 17 vs A and 8,8 vs A; the table play stays "also fine" where the chart allows. `Strategy.getOptimalAction` is unchanged (no-surrender chart).
+- **Drill and surrender (HUMAN DECISION, final)**: Drill keeps `canSurrender: true`, clearly labelled ("Late surrender is offered", surrender spots marked). There is no toggle. On a surrender spot the table play is "also fine" and earns no credit; only Surrender earns the cell.
 - **Levels**: 1 hard 12-17 (39 cells), 2 soft (61), 3 pairs (67), 4 hard 8-and-below/9/10/11 (29), 5 count checks. Next level at 90%. Unlocks are sticky.
 - **Illustrious 18**: `Strategy.ILLUSTRIOUS_18` holds 11 entries (6 decks, H17), each with direction, index, hand and upcard. #9, #11, #13, #14, #16, #17 and #18 are left out because H17 sources disagree or basic strategy already makes the play. The Coach shows a "Count play" line only through `Strategy.getDeviation`, so it agrees with the Why cards.
 - **Soft 18 vs 9/10/A**: Hit only. Stand is wrong (not "also fine").
@@ -187,7 +188,7 @@ simple-blackjack/
 - All game logic in vanilla JS under `static/js/`.
 - Python is dev-only: strategy table validation, fixture generation.
 - All game state managed client-side; no server at runtime.
-- Tests: JS unit (vitest, 371; jsdom drives the real page for feedback and Tab tests), pytest (7). Playwright E2E is not set up yet.
+- Tests: JS unit (vitest, 372; jsdom drives the real page for feedback and Tab tests), pytest (7). Playwright E2E is not set up yet.
 
 ### Running Tests
 

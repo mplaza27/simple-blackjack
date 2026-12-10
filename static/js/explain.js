@@ -194,6 +194,9 @@ const Explain = (() => {
         }
 
         const doubleBlocked = block === 'cards' || block === 'chips';
+        // A surrender spot where surrender is not available (3+ cards, after a
+        // split) is the "cell not available" case: the move is judged and shown
+        // but the surrender cell is neither earned nor reset (key stays null).
         const surrenderMissed = !!cc && !!cc.surrender && best !== 'R';
         const scored = !!cell && !splitBlocked && !doubleBlocked && !surrenderMissed;
 
