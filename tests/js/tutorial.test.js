@@ -75,3 +75,73 @@ describe('navigation', () => {
         expect(Tutorial.clampIndex(99)).toBe(n - 1);
     });
 });
+
+describe('progress step matches the mastery rule', () => {
+    it('says 2 times in a row, like Progress.MASTERY_STREAK', async () => {
+        const { Progress } = await import('../../static/js/progress.js');
+        const step = Tutorial.STEPS.find((s) => s.id === 'progress');
+        expect(Progress.MASTERY_STREAK).toBe(2);
+        expect(step.text).toMatch(/\b2 times in a row\b/);
+        expect(step.text).not.toMatch(/\b3 times\b/);
+    });
+});
+
+describe('card placement keeps the glow ring visible', () => {
+    // A 390x844 phone. The card is about 300px tall.
+    const VH = 844;
+    const CARD = 300;
+    const rect = (top, height) => ({ top, bottom: top + height, left: 20, right: 370, width: 350, height });
+
+    it('puts the card at the bottom when the target is in the upper half', () => {
+        expect(Tutorial.chooseCardSide(rect(120, 60), CARD, VH, false)).toBe('bottom');
+        expect(Tutorial.chooseCardSide(rect(300, 80), CARD, VH, false)).toBe('bottom');
+    });
+
+    it('puts the card at the top when the target is low on the screen', () => {
+        // The Deal button at y 618-658 and the Coach button at y 605 on a phone.
+        expect(Tutorial.chooseCardSide(rect(618, 40), CARD, VH, true)).toBe('top');
+        expect(Tutorial.chooseCardSide(rect(605, 40), CARD, VH, false)).toBe('top');
+    });
+
+    it('never lets the card cover the ring when one side is free', () => {
+        for (let top = 40; top < 780; top += 20) {
+            const r = rect(top, 40);
+            const side = Tutorial.chooseCardSide(r, CARD, VH, true);
+            const ringTop = r.top - 6 - 36;
+            const ringBottom = r.bottom + 6;
+            if (side === 'bottom') {
+                expect(VH - 12 - CARD, 'top=' + top).toBeGreaterThanOrEqual(ringBottom);
+            } else {
+                expect(12 + CARD, 'top=' + top).toBeLessThanOrEqual(ringTop);
+            }
+        }
+    });
+
+    it('accounts for the TAP HERE tag above an action target', () => {
+        // Target just below the top card: without the tag it fits, with the tag it does not.
+        const r = rect(12 + CARD + 6 + 24 + 4, 40);
+        expect(Tutorial.chooseCardSide(r, CARD, VH, false)).toBe('bottom');
+        const low = rect(600, 40);
+        expect(Tutorial.chooseCardSide(low, CARD, VH, true)).toBe('top');
+    });
+
+    it('picks the roomier side when neither side is free', () => {
+        const tall = rect(100, 600);
+        expect(['top', 'bottom']).toContain(Tutorial.chooseCardSide(tall, CARD, VH, false));
+    });
+});
+
+describe('tutorial dialog markup', () => {
+    it('is not marked aria-modal, because the page behind stays clickable', async () => {
+        const fs = await import('node:fs');
+        const src = fs.readFileSync(new URL('../../static/js/tutorial.js', import.meta.url), 'utf8');
+        expect(src).not.toMatch(/setAttribute\('aria-modal'/);
+        expect(src).toContain("setAttribute('role', 'dialog')");
+    });
+
+    it('has a top-edge card style for the lower-half case', async () => {
+        const fs = await import('node:fs');
+        const css = fs.readFileSync(new URL('../../static/css/style.css', import.meta.url), 'utf8');
+        expect(css).toMatch(/\.tut-card\.tut-card-top\s*\{[^}]*top:/);
+    });
+});

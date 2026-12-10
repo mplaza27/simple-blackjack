@@ -1,9 +1,16 @@
 /**
  * Learning progress — pure logic, no DOM.
  *
- * Basic strategy is split into "cells": one per (hand type x row x dealer
- * upcard). A cell is MASTERED after MASTERY_STREAK correct decisions in a row
- * with no hint. A wrong decision or a revealed hint resets that cell's streak.
+ * Basic strategy is split into "cells": one per (hand type x row x group of
+ * dealer upcards). Neighbouring dealer upcards share a cell when the chart
+ * play AND the close-call entry are identical (see groupColumns).
+ *
+ * A cell is EARNED (mastered) after MASTERY_STREAK correct decisions in a row
+ * with no hint. Earned stays earned. A later wrong decision marks the cell
+ * "needs review": it shows on the heat map and is drilled more, but it does
+ * not lower the overall % and does not clear the earned flag. Getting it right
+ * MASTERY_STREAK times in a row again clears the review flag.
+ * A wrong decision or a revealed hint resets the cell's streak.
  * "Also fine" decisions (close calls) change nothing.
  *
  * State is plain JSON so it can be persisted in localStorage.
@@ -13,12 +20,15 @@ if (typeof require !== 'undefined') {
     if (typeof Strategy === 'undefined') {
         globalThis.Strategy = require('./strategy.js').Strategy;
     }
+    if (typeof CloseCalls === 'undefined') {
+        globalThis.CloseCalls = require('./closecalls.js').CloseCalls;
+    }
 }
 
 const Progress = (() => {
-    const VERSION = 1;
-    const STORAGE_KEY = 'bj-learn-progress-v1';
-    const MASTERY_STREAK = 3;
+    const VERSION = 2;
+    const STORAGE_KEY = 'bj-learn-progress-v2';
+    const MASTERY_STREAK = 2;
     const UNLOCK_PERCENT = 90;
     const COUNT_GOAL = 5; // correct count checks needed to finish the count level
     const MAX_STREAK = 99;
@@ -30,20 +40,89 @@ const Progress = (() => {
 
     const ROWS = { hard: HARD_ROWS, soft: SOFT_ROWS, pair: PAIR_ROWS };
 
-    function cellKey(kind, row, col) {
-        return kind + ':' + row + ':' + col;
+    // Dealer upcards that may share a cell when the play is identical.
+    const DEALER_BLOCKS = [['2', '3'], ['4', '5', '6']];
+    // Rows where every dealer upcard may share a cell (when identical):
+    // hard 17 and the pair of tens.
+    const WHOLE_ROWS = { hard: [17], pair: ['10'] };
+
+    function cellKey(kind, row, colsLabel) {
+        return kind + ':' + row + ':' + colsLabel;
+    }
+
+    /** '2','3','4','7','8' -> '2-4,7-8'. Runs follow the dealer order. */
+    function colsLabel(cols) {
+        const idx = cols.map((c) => DEALERS.indexOf(c)).sort((a, b) => a - b);
+        const runs = [];
+        for (const i of idx) {
+            const last = runs[runs.length - 1];
+            if (last && last[1] === i - 1) last[1] = i;
+            else runs.push([i, i]);
+        }
+        return runs.map((r) => (r[0] === r[1] ? DEALERS[r[0]] : DEALERS[r[0]] + '-' + DEALERS[r[1]])).join(',');
+    }
+
+    function chartRow(kind, row) {
+        if (kind === 'hard') return Strategy.HARD[row];
+        if (kind === 'soft') return Strategy.SOFT[row];
+        return Strategy.PAIRS[row];
+    }
+
+    /** Two dealer upcards play identically: same chart action and same close-call entry. */
+    function sameSpot(kind, row, a, b) {
+        const r = chartRow(kind, row);
+        if (r[a] !== r[b]) return false;
+        const ca = CloseCalls.get(kind + ':' + row + ':' + a);
+        const cb = CloseCalls.get(kind + ':' + row + ':' + b);
+        if (!ca && !cb) return true;
+        if (!ca || !cb) return false;
+        return JSON.stringify(ca) === JSON.stringify(cb);
+    }
+
+    /** Split a list of dealer upcards into classes that play identically. */
+    function classes(kind, row, cols) {
+        const out = [];
+        for (const c of cols) {
+            const hit = out.find((g) => sameSpot(kind, row, g[0], c));
+            if (hit) hit.push(c);
+            else out.push([c]);
+        }
+        return out;
+    }
+
+    /** The dealer-upcard groups for one row. Each group becomes one cell. */
+    function groupColumns(kind, row) {
+        if ((WHOLE_ROWS[kind] || []).indexOf(row) >= 0) return classes(kind, row, DEALERS);
+        const groups = [];
+        const used = {};
+        for (const block of DEALER_BLOCKS) {
+            for (const g of classes(kind, row, block)) groups.push(g);
+            for (const c of block) used[c] = true;
+        }
+        for (const c of DEALERS) if (!used[c]) groups.push([c]);
+        // Keep the dealer order of the first member.
+        groups.sort((x, y) => DEALERS.indexOf(x[0]) - DEALERS.indexOf(y[0]));
+        return groups;
     }
 
     const ALL_CELLS = [];
+    const CELL_BY_KEY = {};
+    const CELL_AT = {}; // kind:row:dealer -> cell
     for (const kind of ['hard', 'soft', 'pair']) {
         for (const row of ROWS[kind]) {
-            for (const col of DEALERS) {
-                ALL_CELLS.push({ kind, row, col, key: cellKey(kind, row, col) });
+            for (const cols of groupColumns(kind, row)) {
+                const cell = { kind, row, cols, key: cellKey(kind, row, colsLabel(cols)) };
+                ALL_CELLS.push(cell);
+                CELL_BY_KEY[cell.key] = cell;
+                for (const c of cols) CELL_AT[kind + ':' + row + ':' + c] = cell;
             }
         }
     }
-    const CELL_BY_KEY = {};
-    for (const c of ALL_CELLS) CELL_BY_KEY[c.key] = c;
+
+    /** The cell that holds a given row and dealer upcard key. */
+    function cellAt(kind, row, dealer) {
+        return CELL_AT[kind + ':' + row + ':' + dealer] || null;
+    }
 
     function rowLabel(kind, row) {
         if (kind === 'hard') return row === 8 ? '8-' : String(row);
@@ -51,8 +130,12 @@ const Progress = (() => {
         return row === '10' ? 'TT' : row + row;
     }
 
+    function dealerText(cols) {
+        return colsLabel(cols).replace(/A/g, 'Ace').replace(/,/g, ', ');
+    }
+
     function cellLabel(cell) {
-        const dealer = cell.col === 'A' ? 'Ace' : cell.col;
+        const dealer = dealerText(cell.cols);
         if (cell.kind === 'hard') {
             return (cell.row === 8 ? 'Hard 8 or less' : 'Hard ' + cell.row) + ' vs ' + dealer;
         }
@@ -139,7 +222,7 @@ const Progress = (() => {
             const total = hand.score();
             row = total < 8 ? 8 : total;
         }
-        return CELL_BY_KEY[cellKey(kind, row, col)] || null;
+        return cellAt(kind, row, col);
     }
 
     // ── State ──
@@ -159,16 +242,30 @@ const Progress = (() => {
         return JSON.parse(JSON.stringify(state));
     }
 
+    /** True once the cell was earned. Stays true after later mistakes. */
     function isMastered(state, key) {
         const c = state.cells[key];
-        return !!c && c.s >= MASTERY_STREAK;
+        return !!c && c.e === 1;
     }
 
-    /** 'mastered' | 'learning' | 'untouched' */
+    /** True when an earned cell was missed since and has not been re-earned. */
+    function needsReview(state, key) {
+        const c = state.cells[key];
+        return !!c && c.e === 1 && c.r === 1;
+    }
+
+    /** 'mastered' | 'review' | 'learning' | 'untouched' */
     function cellStatus(state, key) {
         const c = state.cells[key];
         if (!c || c.n === 0) return 'untouched';
-        return c.s >= MASTERY_STREAK ? 'mastered' : 'learning';
+        if (c.e === 1) return c.r === 1 ? 'review' : 'mastered';
+        return 'learning';
+    }
+
+    function reviewCount(state) {
+        let n = 0;
+        for (const c of ALL_CELLS) if (needsReview(state, c.key)) n++;
+        return n;
     }
 
     function masteredCount(state) {
@@ -238,6 +335,11 @@ const Progress = (() => {
      * outcome: 'best' | 'also' | 'wrong'
      * opts.hint: true if the hint/coach was revealed for this decision.
      * Returns { state, info } and never mutates the input state.
+     *
+     * info.earned:        the cell is earned after this decision.
+     * info.newlyMastered: the cell was earned just now (first time).
+     * info.needsReview:   an earned cell was missed and is flagged for review.
+     * info.reEarned:      a review flag was cleared just now.
      */
     function recordDecision(state, key, outcome, opts) {
         const hint = !!(opts && opts.hint);
@@ -249,8 +351,10 @@ const Progress = (() => {
             ignored: false,
             streakBefore: 0,
             streakAfter: 0,
+            earned: false,
             newlyMastered: false,
-            lostMastery: false,
+            needsReview: false,
+            reEarned: false,
             levelUp: null,
             percentBefore: overallPercent(state),
             percentAfter: 0,
@@ -263,29 +367,42 @@ const Progress = (() => {
             return { state: next, info };
         }
 
-        const cell = next.cells[key] || { s: 0, n: 0 };
+        const cell = next.cells[key] || { s: 0, n: 0, e: 0, r: 0 };
         info.streakBefore = cell.s;
-        const wasMastered = cell.s >= MASTERY_STREAK;
         cell.n += 1;
 
         if (outcome === 'wrong') {
             cell.s = 0;
             next.streak = 0;
+            // An earned cell stays earned; it is only flagged for review.
+            if (cell.e === 1) {
+                cell.r = 1;
+                info.needsReview = true;
+            }
         } else if (hint) {
             // A revealed hint always resets the cell streak. It never extends
             // the overall streak, and it does not break it if the move was fine.
+            // It is not a mistake, so it does not flag an earned cell.
             cell.s = 0;
         } else if (outcome === 'best') {
             cell.s = Math.min(cell.s + 1, MAX_STREAK);
             next.streak = Math.min(next.streak + 1, 9999);
             if (next.streak > next.bestStreak) next.bestStreak = next.streak;
+            if (cell.s >= MASTERY_STREAK) {
+                if (cell.e !== 1) {
+                    cell.e = 1;
+                    info.newlyMastered = true;
+                } else if (cell.r === 1) {
+                    info.reEarned = true;
+                }
+                cell.r = 0;
+            }
         }
         // outcome === 'also' without hint: nothing changes.
 
         next.cells[key] = cell;
         info.streakAfter = cell.s;
-        info.newlyMastered = !wasMastered && cell.s >= MASTERY_STREAK;
-        info.lostMastery = wasMastered && cell.s < MASTERY_STREAK;
+        info.earned = cell.e === 1;
         info.levelUp = applyUnlocks(next);
         info.percentAfter = overallPercent(next);
         info.globalStreak = next.streak;
@@ -306,7 +423,7 @@ const Progress = (() => {
     function cellWeight(state, key) {
         const c = state.cells[key];
         if (!c || c.n === 0) return 4; // untouched
-        if (c.s >= MASTERY_STREAK) return 1; // mastered, keep warm
+        if (c.e === 1) return c.r === 1 ? 10 : 1; // needs review first, else keep warm
         if (c.s === 0) return 8; // missed or hinted recently
         return 5; // on the way
     }
@@ -351,7 +468,10 @@ const Progress = (() => {
             const s = toInt(rc.s, 0, MAX_STREAK, null);
             const n = toInt(rc.n, 0, 1000000, null);
             if (s === null || n === null) continue;
-            state.cells[c.key] = { s, n: Math.max(n, s > 0 ? 1 : 0) };
+            // e and r are flags. A streak at the threshold is an earned cell.
+            const e = rc.e === 1 || s >= MASTERY_STREAK ? 1 : 0;
+            const r = e === 1 && rc.r === 1 && s < MASTERY_STREAK ? 1 : 0;
+            state.cells[c.key] = { s, n: Math.max(n, s, e), e, r };
         }
         state.streak = toInt(raw.streak, 0, 9999, 0);
         state.bestStreak = Math.max(toInt(raw.bestStreak, 0, 9999, 0), state.streak);
@@ -408,7 +528,10 @@ const Progress = (() => {
         LEVEL_OF_CELL,
         RANKS,
         cellKey,
+        colsLabel,
+        cellAt,
         rowLabel,
+        dealerText,
         cellLabel,
         rankFor,
         cellOf,
@@ -418,8 +541,10 @@ const Progress = (() => {
         save,
         clear,
         isMastered,
+        needsReview,
         cellStatus,
         masteredCount,
+        reviewCount,
         totalCells,
         overallPercent,
         levelProgress,

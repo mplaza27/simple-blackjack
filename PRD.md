@@ -463,10 +463,11 @@ Each phase is complete when:
 - CI/CD: GitHub Actions deploys `static/` on push to main
 
 ### Phase 8: Learning Progress, Tutorial and Close Calls
-- **Progress bar**: 280 strategy cells (hard 8-17, soft A2-A9, pairs 2s-As, each vs dealer 2-A). A cell is mastered after 3 correct decisions in a row with no hint. A wrong move or a revealed hint resets its streak. Overall % = mastered / 280. Shown as `role="progressbar"` with a rank name (Rookie, Regular, Sharp, Card Sharp, Pro, Master), a streak counter and a heat map (icons plus colour). Stored in localStorage (`bj-learn-progress-v1`).
+- **Progress bar**: 196 strategy cells (hard 8-17, soft A2-A9, pairs 2s-As, each vs dealer 2-A; 280 chart spots, neighbouring dealer cards merged when the play and close-call text are identical). A cell is earned after 2 correct decisions in a row with no hint. An earned cell stays earned: a later mistake marks it "needs review" (heat map `!`, drilled first) but does not lower the overall %. A wrong move or a revealed hint resets the cell streak. Overall % = earned / 196. Shown as `role="progressbar"` with a rank name (Rookie, Regular, Sharp, Card Sharp, Pro, Master), a streak counter and a heat map (icons plus colour). Stored in localStorage (`bj-learn-progress-v2`).
 - **Levels**: 1 Stiff Hands (hard 12-17), 2 Soft Hands, 3 Pairs, 4 Doubles (hard 8 and below, 9, 10, 11), 5 Count Basics (5 correct count checks). The next level opens at 90% of the current one. Drill draws weak cells from unlocked levels and shows the level goals.
-- **Close calls**: a curated list of near-equal or rule-dependent spots. The alternative is "Also fine" (never wrong, never resets the streak) and a short Why card follows. Every decision gets a one-line "because".
-- **Tutorial**: 5-step spotlight walkthrough, auto-starts on the first visit, reopen with "How it works".
+- **Close calls**: a curated list of near-equal or rule-dependent spots. The alternative is "Also fine" (never wrong, never resets the streak) and a short Why card follows. Soft 18 vs 9/10/A is not a close call: Hit only. Every decision gets a one-line "because".
+- **Tutorial**: 5-step spotlight walkthrough, auto-starts on the first visit, reopen with "How it works". The card moves to the top of the screen when the target is low, so the glow ring is never covered. The dialog is not modal (the page behind stays clickable).
+- **Illustrious 18**: 12 entries for 6 decks, H17; the Coach prints one "Count play" line only when it differs from the table play at the current true count.
 - Hard 11 vs Ace is Double (H17). Soft 18 (A,7) vs 2-6 and soft 19 vs 6 Stand when doubling is not allowed.
 
 ### Remaining Polish

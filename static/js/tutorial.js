@@ -35,7 +35,7 @@ const Tutorial = (() => {
         {
             id: 'progress',
             title: 'Your progress bar',
-            text: 'Get a spot right 3 times in a row with no hint. Each mastered spot fills the bar.',
+            text: 'Get a spot right 2 times in a row with no hint. Each mastered spot fills the bar.',
             target: '#progress-panel',
             button: 'Next',
         },
@@ -50,6 +50,24 @@ const Tutorial = (() => {
 
     function countSentences(text) {
         return (String(text).match(/[.!?](\s|$)/g) || []).length;
+    }
+
+    /**
+     * Pick the edge the card sits on so it never covers the glow ring or the
+     * TAP HERE tag. Prefers the bottom. rect is the target rect in viewport
+     * pixels. withTag is true when the tag sits above the target.
+     * Returns 'bottom' or 'top'.
+     */
+    function chooseCardSide(rect, cardHeight, viewportHeight, withTag) {
+        const edge = 12; // card distance from the screen edge
+        const ring = 6; // ring padding around the target
+        const gap = 24; // room for the glow
+        const tag = withTag ? 36 : 0;
+        const clearBottom = (viewportHeight - edge - cardHeight) - (rect.bottom + ring);
+        const clearTop = (rect.top - ring - tag) - (edge + cardHeight);
+        if (clearBottom >= gap) return 'bottom';
+        if (clearTop >= gap) return 'top';
+        return clearTop > clearBottom ? 'top' : 'bottom';
     }
 
     function clampIndex(i, n) {
@@ -84,7 +102,7 @@ const Tutorial = (() => {
 
     // ── DOM ──
 
-    const view = { open: false, index: 0, card: null, ring: null, tag: null, dim: null, opener: null, timer: null, target: null, targetListener: null };
+    const view = { open: false, index: 0, card: null, ring: null, tag: null, dim: null, opener: null, timer: null, target: null, targetListener: null, wasVisible: false };
 
     function storage() {
         try {
@@ -118,8 +136,10 @@ const Tutorial = (() => {
 
         const card = document.createElement('div');
         card.className = 'tut-card';
+        // A non-modal dialog on purpose: the page behind must stay clickable
+        // (the Deal and Coach steps ask the player to use the real buttons),
+        // so no aria-modal. Focus is kept inside the card by the Tab handler.
         card.setAttribute('role', 'dialog');
-        card.setAttribute('aria-modal', 'true');
         card.setAttribute('aria-labelledby', 'tut-title');
         card.setAttribute('aria-describedby', 'tut-text');
         card.hidden = true;
@@ -167,15 +187,35 @@ const Tutorial = (() => {
         view.targetListener = null;
     }
 
+    /** Bring an off-screen target into view. Runs when a target first shows. */
+    function revealTarget(t) {
+        const r = t.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > window.innerHeight) {
+            t.scrollIntoView({ block: 'center', behavior: 'auto' });
+        }
+    }
+
+    /**
+     * Draw the ring and tag around the target and put the card where it does
+     * not cover them. Runs on every step, scroll, resize and timer tick, so a
+     * target that appears later (Coach shows only after the deal) is found.
+     */
     function place() {
         if (!view.open) return;
         const t = view.target;
         const ring = view.ring;
+        const card = view.card;
         if (!t || !isVisible(t)) {
+            view.wasVisible = false;
             ring.hidden = true;
             view.tag.hidden = true;
             view.dim.hidden = false;
+            card.classList.remove('tut-card-top');
             return;
+        }
+        if (!view.wasVisible) {
+            view.wasVisible = true;
+            revealTarget(t);
         }
         const r = t.getBoundingClientRect();
         const pad = 6;
@@ -187,6 +227,9 @@ const Tutorial = (() => {
         ring.style.height = (r.height + pad * 2) + 'px';
 
         const step = STEPS[view.index];
+        const side = chooseCardSide(r, card.offsetHeight, window.innerHeight, !!step.action);
+        card.classList.toggle('tut-card-top', side === 'top');
+
         if (step.action) {
             view.tag.hidden = false;
             view.tag.style.left = (r.left + r.width / 2) + 'px';
@@ -232,14 +275,7 @@ const Tutorial = (() => {
             dots.appendChild(li);
         });
 
-        if (live) {
-            const r = target.getBoundingClientRect();
-            const lowerThanCard = r.top > window.innerHeight * 0.45 || r.bottom < 0;
-            if (lowerThanCard || r.top < 0) {
-                target.scrollIntoView({ block: 'start', behavior: 'auto' });
-                window.scrollBy(0, -40);
-            }
-        }
+        view.wasVisible = false; // place() scrolls the target into view
         place();
         main.focus();
     }
@@ -329,6 +365,7 @@ const Tutorial = (() => {
         STORAGE_KEY,
         STEPS,
         countSentences,
+        chooseCardSide,
         clampIndex,
         wasSeen,
         markSeen,

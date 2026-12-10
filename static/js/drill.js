@@ -60,7 +60,10 @@ class DrillMode {
         this.generateRandomHand();
     }
 
-    /** Build a hand + dealer upcard that lands on the given strategy cell. */
+    /**
+     * Build a hand + dealer upcard that lands on the given strategy cell.
+     * A merged cell covers several dealer upcards, so one is picked from cell.cols.
+     */
     generateForCell(cell, rng) {
         const random = rng || Math.random;
         const SUITS = ['\u2660', '\u2665', '\u2666', '\u2663'];
@@ -91,7 +94,8 @@ class DrillMode {
             this.currentHandType = 'pair';
         }
 
-        const dealerRank = cell.col === '10' ? pick(tens) : cell.col;
+        const col = pick(cell.cols);
+        const dealerRank = col === '10' ? pick(tens) : col;
         this.currentDealerUpcard = new Card(dealerRank, pick(SUITS));
         this.currentHand = hand;
         this.currentOptimal = Strategy.getOptimalAction(hand, this.currentDealerUpcard);
@@ -145,9 +149,11 @@ class DrillMode {
      * { correct, isClose, status, optimal, because, card, key, playerAction }.
      * status: 'best' | 'also' (close-call alternative) | 'wrong'.
      * "Also fine" counts as correct for accuracy.
+     * Returns null, and records nothing, for an unknown action code.
      */
     answer(actionCode) {
         if (!this.currentHand || !this.currentOptimal) return null;
+        if (!Explain.ACTION_NAMES[actionCode]) return null;
 
         const ev = Explain.evaluate(this.currentHand, this.currentDealerUpcard, actionCode, {
             canDouble: true,

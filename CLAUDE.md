@@ -122,13 +122,16 @@ Hard 11 vs Ace is Double. When doubling is not allowed: Hit, except soft 18 vs 2
 
 ## Learning Progress
 
-- **Cells**: hard 8-17 (8 = "8 or less"), soft A2-A9, pairs (tens grouped) x dealer 2-A = 280. Hands outside the chart (hard 18+, soft 21) are not tracked.
-- **Mastered**: 3 correct decisions in a row with no hint. Wrong move or revealed hint (Coach) resets the cell streak. "Also fine" changes nothing.
-- **Judging**: always use `Explain.evaluate(hand, upcard, action, {canDouble, canSurrender})`. It returns `best | also | wrong`, the `because` line and the Why card. Do not re-implement close-call logic.
-- **Close calls** live in `Explain.CLOSE_CALLS`. Texts are qualitative and at most two short sentences. No invented numbers. Add a unit test when you add one.
-- **Surrender** is the best play (when offered, first two cards) at hard 15 vs 10/A, 16 vs 9/10/A and 17 vs A; Hit/Stand stays "also fine". `Strategy.getOptimalAction` is unchanged (no-surrender chart).
-- **Levels**: 1 hard 12-17, 2 soft, 3 pairs, 4 hard 8-and-below/9/10/11, 5 count checks. Next level at 90%. Unlocks are sticky.
-- **Storage**: `bj-learn-progress-v1` (progress), `bj-learn-tutorial-v1` (tutorial seen). Corrupt data gives fresh progress.
+- **Cells**: hard 8-17 (8 = "8 or less"), soft A2-A9 and pairs, each vs dealer 2-A. That is 280 chart spots, merged into **196 cells** (68 hard, 61 soft, 67 pair). Neighbouring dealer cards merge (2-3 and 4-6, all of hard 17 vs 2-10, tens vs 2-4 and 7-A) only when the chart play AND the close-call entry are identical. Cell keys look like `hard:16:10` or `hard:12:5-6`; each cell has `cols`. Hands outside the chart (hard 18+, soft 21) are not tracked.
+- **Earned mastery**: 2 correct decisions in a row with no hint earn a cell. An earned cell stays earned and never lowers the overall %. A later wrong move marks it "needs review" (heat map `!`, drilled first). Getting it right 2 times in a row again clears the review flag. A wrong move or revealed hint (Coach) resets the cell streak. "Also fine" changes nothing.
+- **One open decision**: `decision.js` tracks the spot being played and the hint flag. `begin()` is idempotent. Only the action buttons call `judge()`, so auto-stands (split Aces, a bust, the dealer playing) are never scored. Do not add `recordAction` calls elsewhere.
+- **Judging**: always use `Explain.evaluate(hand, upcard, action, Explain.contextFor(game))`. It returns `best | also | wrong`, the `because` line and the Why card. Do not re-implement close-call logic.
+- **Close calls** live in `static/js/closecalls.js` (`CloseCalls.TABLE`, raw `kind:row:dealer` keys). Texts are qualitative and at most two short sentences. No invented numbers. Add a unit test when you add one.
+- **Surrender** is the best play (when offered, first two cards) at hard 15 vs 10/A, 16 vs 9/10/A, 17 vs A and 8,8 vs A; the table play stays "also fine" where the chart allows. `Strategy.getOptimalAction` is unchanged (no-surrender chart).
+- **Levels**: 1 hard 12-17 (39 cells), 2 soft (61), 3 pairs (67), 4 hard 8-and-below/9/10/11 (29), 5 count checks. Next level at 90%. Unlocks are sticky.
+- **Illustrious 18**: `Strategy.ILLUSTRIOUS_18` holds 12 entries (6 decks, H17), each with direction, index, hand and upcard. #9, #13, #14, #16, #17 and #18 are left out because H17 sources disagree or basic strategy already makes the play. The Coach shows a "Count play" line only through `Strategy.getDeviation`, so it agrees with the Why cards.
+- **Soft 18 vs 9/10/A**: Hit only. Stand is wrong (not "also fine").
+- **Storage**: `bj-learn-progress-v2` (progress; v1 progress is dropped), `bj-learn-tutorial-v1` (tutorial seen). Corrupt data gives fresh progress.
 - **Realism**: in Play, the hint stays hidden and progress updates in the background. Drill shows the level goals.
 
 ## Tutorial
@@ -183,7 +186,7 @@ simple-blackjack/
 - All game logic in vanilla JS under `static/js/`.
 - Python is dev-only: strategy table validation, fixture generation.
 - All game state managed client-side; no server at runtime.
-- Tests: JS unit (vitest, ~210), pytest (7). Playwright E2E is not set up yet.
+- Tests: JS unit (vitest, 334), pytest (7). Playwright E2E is not set up yet.
 
 ### Running Tests
 

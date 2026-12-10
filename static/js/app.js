@@ -31,9 +31,9 @@
         return r.info;
     }
 
-    let currentOptimal = null;
-    let hintRevealed = false;
-    let feedbackShown = false;
+    // One open decision at a time. It owns the "hint shown" flag, so a redraw
+    // cannot clear it and a player action is judged once.
+    const decision = Decision.create();
     let countedCardCount = 0;
     let actionLocked = false;
     let moveNumber = 0;
@@ -74,27 +74,29 @@
         }
     }
 
-    function computeOptimal() {
+    /** Open a decision when the player has a spot to play, otherwise close it. */
+    function syncDecision() {
         if (game.state === GameState.PLAYER_TURN && game.playerHand && game.dealerUpcard()) {
-            currentOptimal = Strategy.getOptimalAction(game.playerHand, game.dealerUpcard());
+            decision.begin(); // does nothing when one is already open
         } else {
-            currentOptimal = null;
+            decision.close();
         }
-        hintRevealed = false;
     }
 
+    /**
+     * Judge and record a player action. Only the action buttons call this, so
+     * the game moving on by itself (a bust, split Aces, the dealer playing)
+     * is never scored.
+     */
     function recordAction(actionCode) {
-        if (!currentOptimal || feedbackShown) return;
-        moveNumber++;
         const hand = game.playerHand;
         const upcard = game.dealerUpcard();
+        const judged = decision.judge(game, actionCode);
+        if (!judged) return;
+        const ev = judged.ev;
+        moveNumber++;
         const type = Strategy.handType(hand);
         const prefix = moveNumber > 1 ? 'Move ' + moveNumber + ': ' : '';
-
-        const ev = Explain.evaluate(hand, upcard, actionCode, {
-            canDouble: hand.cards.length === 2 && game.bankroll >= game.bet * 2,
-            canSurrender: hand.cards.length === 2 && game.playerHands.length === 1,
-        });
 
         // "Also fine" close-call plays count as correct for accuracy
         tracker.record(type, ev.status !== 'wrong');
@@ -106,11 +108,10 @@
         }
 
         // Progress updates silently in Play mode: no hint unless the player asked
-        const info = applyProgress(ev.key, ev.status, hintRevealed);
+        const info = applyProgress(ev.key, ev.status, judged.hint);
 
         UI.showFeedback(ev, info, prefix);
         UI.updateAccuracy(tracker);
-        feedbackShown = true;
     }
 
     function updateAll() {
@@ -136,11 +137,10 @@
             const prevState = game.state;
             game.stand();
             countNewCards();
-            computeOptimal();
+            syncDecision();
 
             if (game.state === GameState.PLAYER_TURN) {
                 // More hands to play
-                feedbackShown = false;
                 moveNumber = 0;
                 UI.clearFeedback();
                 updateAll();
@@ -164,7 +164,7 @@
             UI._hideSectionInstant(UI.elements.actionButtons);
 
             countNewCards();
-            computeOptimal();
+            syncDecision();
 
             UI._animatingDealer = true;
             await UI.revealHoleCard(game);
@@ -263,8 +263,8 @@
             countedCardCount = 0;
             countNewCards();
             UI.hideCount();
+            decision.close();
 
-            feedbackShown = false;
             moveNumber = 0;
             UI.clearFeedback();
             UI.clearHint();
@@ -294,7 +294,7 @@
                 UI._animatingDealer = false;
             }
 
-            computeOptimal();
+            syncDecision();
             UI.update(game);
             actionLocked = false;
         });
@@ -317,7 +317,7 @@
                 actionLocked = false;
                 checkCountQuiz();
             } else {
-                computeOptimal();
+                syncDecision();
                 updateAll();
                 actionLocked = false;
             }
@@ -341,7 +341,7 @@
                 actionLocked = false;
                 checkCountQuiz();
             } else {
-                computeOptimal();
+                syncDecision();
                 updateAll();
                 actionLocked = false;
             }
@@ -349,8 +349,8 @@
 
         // Coach button — show full contextual advice (toggleable)
         document.getElementById('hint-btn').addEventListener('click', () => {
-            if (currentOptimal) {
-                hintRevealed = true; // this decision no longer counts toward mastery
+            // A hint on an open decision means it earns no mastery credit
+            if (decision.revealHint()) {
                 UI.showCoach(game, counter);
             }
         });
@@ -367,8 +367,7 @@
                 updateAll();
 
                 if (game.state === GameState.PLAYER_TURN) {
-                    feedbackShown = false;
-                    computeOptimal();
+                    syncDecision();
                 } else if (game.state === GameState.DEALER_TURN || game.state === GameState.RESOLUTION) {
                     // All hands resolved
                     checkCountQuiz();
@@ -387,8 +386,7 @@
                 if (UI.elements.splitBtn) UI.elements.splitBtn.disabled = true;
                 if (UI.elements.surrenderBtn) UI.elements.surrenderBtn.disabled = true;
 
-                feedbackShown = false;
-                computeOptimal();
+                syncDecision();
 
                 if (game.state === GameState.RESOLUTION) {
                     UI.update(game);
@@ -411,10 +409,9 @@
                 // Split hand double
                 updateAll();
                 if (game.state === GameState.PLAYER_TURN) {
-                    feedbackShown = false;
                     moveNumber = 0;
                     UI.clearFeedback();
-                    computeOptimal();
+                    syncDecision();
                     actionLocked = false;
                 } else {
                     // All hands done
@@ -449,7 +446,7 @@
 
             // Dealer plays (auto-stand after double)
             UI._hideSectionInstant(UI.elements.actionButtons);
-            computeOptimal();
+            syncDecision();
 
             UI._animatingDealer = true;
             await UI.revealHoleCard(game);
@@ -470,10 +467,9 @@
             game.split();
             countNewCards();
 
-            feedbackShown = false;
             moveNumber = 0;
             UI.clearFeedback();
-            computeOptimal();
+            syncDecision();
             updateAll();
         });
 
@@ -501,8 +497,7 @@
             // Dismiss count quiz if showing
             UI.dismissCountQuiz();
             game.newHand();
-            currentOptimal = null;
-            feedbackShown = false;
+            decision.close();
             countedCardCount = 0;
             updateAll();
         });

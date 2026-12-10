@@ -962,6 +962,7 @@ td.hm {
 }
 
 td.hm-mastered { background: #1f5a2c; color: #fff; }
+td.hm-review { background: #7a2a2a; color: #fff; font-weight: bold; }
 td.hm-learning { background: #6b5516; color: #fff; }
 td.hm-untouched { background: #111a30; color: rgba(212, 208, 200, 0.5); }
 td.hm-close sup { font-size: 0.3rem; margin-left: 1px; }
@@ -1093,6 +1094,12 @@ td.hm-close sup { font-size: 0.3rem; margin-left: 1px; }
     border: 3px solid #ffe08a;
     box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.5);
     text-align: left;
+}
+
+/* The card moves to the top when the target is in the lower part of the screen */
+.tut-card.tut-card-top {
+    top: max(0.75rem, env(safe-area-inset-top));
+    bottom: auto;
 }
 
 .tut-step { font-size: 0.45rem; color: #6a9fb5; margin-bottom: 0.4rem; }

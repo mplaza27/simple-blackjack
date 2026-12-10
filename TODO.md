@@ -57,6 +57,16 @@ Tracks remaining work aligned with the PRD. Updated 2026-03-19.
 - [x] Fix hard 11 vs A (H17 = Double); Stand fallback for soft 18/19 when doubling is not allowed
 - [x] Unit tests: progress, explain, tutorial
 
+### Phase 8 fix round 1
+- [x] Earned mastery (stays earned, needs-review flag, re-earn), threshold 2 in a row
+- [x] 196 cells: merged dealer groups, `bj-learn-progress-v2`
+- [x] Illustrious 18 corrected (12 entries) and tested per entry; Coach agrees with the Why cards
+- [x] Decision tracker (`decision.js`): one source of truth, hint flag cannot be cleared by a redraw
+- [x] Tutorial glow ring never hidden behind the card on phones; not `aria-modal`
+- [x] Soft 18 vs 9/10/A fixed; 8,8 vs A surrender; chips reason; 7 dealer wording
+- [ ] Playwright E2E for the tutorial and the play flow (no e2e config yet)
+- [ ] Doubling blocked by chips or a 3rd card: the fallback play still earns mastery for a Double cell
+
 ## Remaining
 
 ### Polish

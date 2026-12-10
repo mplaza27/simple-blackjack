@@ -70,8 +70,8 @@ const ProgressUI = {
         const e = this.el;
         if (!e.heat) return;
         const titles = { hard: 'Hard totals', soft: 'Soft totals', pair: 'Pairs' };
-        const icons = { mastered: '\u2713', learning: '~', untouched: '\u00b7' };
-        const words = { mastered: 'mastered', learning: 'learning', untouched: 'not seen yet' };
+        const icons = { mastered: '\u2713', review: '!', learning: '~', untouched: '\u00b7' };
+        const words = { mastered: 'mastered', review: 'needs review', learning: 'learning', untouched: 'not seen yet' };
         let html = '';
         for (const kind of ['hard', 'soft', 'pair']) {
             html += '<table class="heat" aria-label="' + titles[kind] + ' progress">';
@@ -80,12 +80,21 @@ const ProgressUI = {
             html += '</tr></thead><tbody>';
             for (const row of Progress.ROWS[kind]) {
                 html += '<tr><th scope="row">' + Progress.rowLabel(kind, row) + '</th>';
-                for (const col of Progress.DEALERS) {
-                    const key = Progress.cellKey(kind, row, col);
-                    const st = Progress.cellStatus(state, key);
-                    const close = Explain.isCloseCall(key);
-                    const label = Progress.cellLabel(Progress.CELL_BY_KEY[key]) + ': ' + words[st] + (close ? ', close call' : '');
-                    html += '<td class="hm hm-' + st + (close ? ' hm-close' : '') + '" title="' + label + '" aria-label="' + label + '">' +
+                // A merged cell covers several dealer columns: draw each run once, wide.
+                // A cell can have two runs (the tens pair skips 5 and 6).
+                const dealers = Progress.DEALERS;
+                for (let i = 0; i < dealers.length;) {
+                    const cell = Progress.cellAt(kind, row, dealers[i]);
+                    let run = 1;
+                    while (i + run < dealers.length && Progress.cellAt(kind, row, dealers[i + run]) === cell) run++;
+                    i += run;
+                    const st = Progress.cellStatus(state, cell.key);
+                    // Merged spots share one close-call entry, so the first dealer speaks for all.
+                    const close = Explain.isCloseCall(kind + ':' + row + ':' + cell.cols[0]);
+                    const label = Progress.cellLabel(cell) + ': ' + words[st] + (close ? ', close call' : '');
+                    const span = run > 1 ? ' colspan="' + run + '"' : '';
+                    html += '<td class="hm hm-' + st + (close ? ' hm-close' : '') + '"' + span +
+                        ' title="' + label + '" aria-label="' + label + '">' +
                         icons[st] + (close ? '<sup>\u2248</sup>' : '') + '</td>';
                 }
                 html += '</tr>';
@@ -128,7 +137,9 @@ const ProgressUI = {
         goal.textContent = lv.goal;
         const nums = document.createElement('div');
         nums.className = 'drill-goal-num';
-        nums.textContent = lv.mastered + ' of ' + lv.total + ' mastered. Reach ' + Progress.UNLOCK_PERCENT + '% to unlock the next level.';
+        const review = Progress.reviewCount(state);
+        nums.textContent = lv.mastered + ' of ' + lv.total + ' mastered. Reach ' + Progress.UNLOCK_PERCENT + '% to unlock the next level.' +
+            (review ? ' ' + review + (review === 1 ? ' spot needs' : ' spots need') + ' review.' : '');
         const list = document.createElement('ul');
         list.className = 'level-list drill-level-list';
         this._fillLevelList(list, state);

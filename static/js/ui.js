@@ -345,11 +345,9 @@ const UI = {
         if (isPlayerTurn && !this._dealing) {
             this._showSection(this.elements.actionButtons);
             // Enable/disable double: only on first 2 cards with enough bankroll
+            const ctx = Explain.contextFor(game);
             if (this.elements.doubleBtn) {
-                const canDouble = game.playerHand &&
-                    game.playerHand.cards.length === 2 &&
-                    game.bankroll >= game.bet * 2;
-                this.elements.doubleBtn.disabled = !canDouble;
+                this.elements.doubleBtn.disabled = !ctx.canDouble;
             }
             // Enable/disable split: matching rank pair, max 3 hands, enough bankroll
             if (this.elements.splitBtn) {
@@ -361,10 +359,7 @@ const UI = {
             }
             // Enable/disable surrender: only on first 2 cards of first hand, no splits
             if (this.elements.surrenderBtn) {
-                const canSurrender = game.playerHand &&
-                    game.playerHand.cards.length === 2 &&
-                    game.playerHands.length === 1;
-                this.elements.surrenderBtn.disabled = !canSurrender;
+                this.elements.surrenderBtn.disabled = !ctx.canSurrender;
             }
         } else {
             this._hideSectionInstant(this.elements.actionButtons);
@@ -497,9 +492,8 @@ const UI = {
         const total = hand.score();
         const dk = Strategy.dealerKey(upcard);
         const dealerLabel = dk === 'A' ? 'Ace' : dk;
-        const canDouble = hand.cards.length === 2 && game.bankroll >= game.bet * 2;
-        const canSurrender = hand.cards.length === 2 && game.playerHands.length === 1;
-        const ev = Explain.evaluate(hand, upcard, null, { canDouble, canSurrender });
+        const ctx = Explain.contextFor(game);
+        const ev = Explain.evaluate(hand, upcard, null, ctx);
         const breakdown = Strategy.getFrequencyBreakdown(hand);
 
         let handLabel;
@@ -532,9 +526,11 @@ const UI = {
             const tcStr = (tc >= 0 ? '+' : '') + tc;
             html += '<div class="coach-rule">RC: ' + rcStr + '  TC: ' + tcStr + '</div>';
 
-            const dev = Strategy.getDeviation(hand, upcard, tc);
+            // Only a play that really differs from the table at this count.
+            // It matches the "also fine" and Why texts, which use the same data.
+            const dev = Strategy.getDeviation(hand, upcard, tc, { canDouble: ctx.canDouble });
             if (dev) {
-                html += '<div class="coach-deviation">' + dev.desc + '</div>';
+                html += '<div class="coach-deviation">Count play: ' + dev.desc + '</div>';
             }
         }
 
