@@ -133,12 +133,17 @@ Hard 11 vs Ace is Double. When doubling is not allowed: Hit, except soft 18 vs 2
 - **Levels**: 1 hard 12-17 (39 cells), 2 soft (61), 3 pairs (67), 4 hard 8-and-below/9/10/11 (29), 5 count checks. Next level at 90%. Unlocks are sticky.
 - **Illustrious 18**: `Strategy.ILLUSTRIOUS_18` holds 11 entries (6 decks, H17), each with direction, index, hand and upcard. #9, #11, #13, #14, #16, #17 and #18 are left out because H17 sources disagree or basic strategy already makes the play. The Coach shows a "Count play" line only through `Strategy.getDeviation`, so it agrees with the Why cards.
 - **Soft 18 vs 9/10/A**: Hit only. Stand is wrong (not "also fine").
-- **Storage**: `bj-learn-progress-v2` (progress; v1 progress is dropped), `bj-learn-tutorial-v1` (tutorial seen). Corrupt data gives fresh progress.
+- **Storage**: `bj-learn-progress-v2` (progress; v1 progress is dropped), `bj-learn-tutorial-v1` (tutorial seen), `bj-learn-howlink-v1` (How it works link hidden). Corrupt data gives fresh progress.
 - **Realism**: in Play, the hint stays hidden and progress updates in the background. Drill shows the level goals.
 
 ## Tutorial
 
-`tutorial.js` shows 5 steps with a glowing ring on the real element. Step 5 says to finish the hand when Drill and Summary are hidden mid-hand. Escape skips. Reduced motion uses a static thick outline. Every text block is at most two short sentences (tested).
+Pure click-through. `tutorial.js` shows 5 steps (purpose, how to get value, progress bar, Drill and Summary, you are ready). The card has one short step (max two short sentences, tested), Back, Next and a small Skip. No step asks the player to deal, press Coach or tap anything, and the card holds no options. Each step draws a thin soft outline on the real area; nothing animates, so reduced motion needs no special case. Escape skips.
+
+- **Everything else is inert while it is open.** `inert.js` (`Inert.lock(except)`) sets `inert` + `aria-hidden` on every direct child of `<body>` except the tutorial's own elements and returns a release function that restores each element exactly. CSS adds `[inert] { pointer-events: none }` for browsers without `inert`. New page parts must be direct children of `<body>` (or inside `#table`) to be covered.
+- **Strategy chart is a modal** (`#progress-chart`, a child of `<body>`, not inside `#table`). Close with the X (48px), Escape or a click on the backdrop. It inerts the page, traps Tab, and returns focus to its opener. `ProgressUI.openChart/closeChart` own this. `Tutorial.open` closes the chart first; the chart will not open while `body.tut-open`.
+- **How it works** is a small link in `#page-bar` above the table, next to "Hide this link" (`bj-learn-howlink-v1` = `hidden` in localStorage). **Help** in the footer (`#help-btn`) always reopens the tutorial.
+- **First visit** auto-starts once. It is marked seen (`bj-learn-tutorial-v1`) as soon as it starts, so a reload does not repeat it.
 
 ## Drill Mode
 
@@ -168,7 +173,8 @@ simple-blackjack/
 │       ├── progress.js      # Learning progress: cells, mastery, levels, persistence (pure)
 │       ├── explain.js       # Close calls, "because" lines, evaluate() (pure)
 │       ├── progress-ui.js   # Progress bar, heat map, level-up banner, Why card
-│       ├── tutorial.js      # Landing tutorial (spotlight walkthrough)
+│       ├── inert.js         # Inert.lock(): make the page inert behind an overlay
+│       ├── tutorial.js      # Landing tutorial (click-through, page inert while open)
 │       ├── ui.js            # DOM rendering, animations
 │       └── app.js           # Entry point, event wiring
 ├── tests/
@@ -188,7 +194,7 @@ simple-blackjack/
 - All game logic in vanilla JS under `static/js/`.
 - Python is dev-only: strategy table validation, fixture generation.
 - All game state managed client-side; no server at runtime.
-- Tests: JS unit (vitest, 372; jsdom drives the real page for feedback and Tab tests), pytest (7). Playwright E2E is not set up yet.
+- Tests: JS unit (vitest, 398; jsdom drives the real page for feedback, Tab, tutorial, chart and link tests), pytest (7). Playwright E2E is not set up yet.
 
 ### Running Tests
 
