@@ -297,6 +297,20 @@ const Tutorial = (() => {
         render();
     }
 
+    /**
+     * The element Tab should focus next. `items` is the visit order: the card
+     * buttons, then the spotlighted target. The order wraps, so forward Tab
+     * from the last card button reaches the target and the target wraps back
+     * to the card. Pure: no DOM reads, so it is unit-tested.
+     */
+    function nextTabStop(items, active, backwards) {
+        if (!items || !items.length) return null;
+        const at = items.indexOf(active);
+        if (at === -1) return backwards ? items[items.length - 1] : items[0];
+        const step = backwards ? -1 : 1;
+        return items[(at + step + items.length) % items.length];
+    }
+
     function onKey(e) {
         if (!view.open) return;
         if (e.key === 'Escape') {
@@ -323,21 +337,12 @@ const Tutorial = (() => {
         }
         const items = cardItems.concat(targetItems);
         if (!items.length) return;
-        const first = items[0];
-        const last = items[items.length - 1];
-        const active = document.activeElement;
-        const inCard = view.card.contains(active);
-        const inTarget = view.target && view.target.contains(active);
-        if (!inCard && !inTarget) {
-            e.preventDefault();
-            first.focus();
-        } else if (e.shiftKey && active === first) {
-            e.preventDefault();
-            last.focus();
-        } else if (!e.shiftKey && active === last) {
-            e.preventDefault();
-            first.focus();
-        }
+        // The card is the last node in <body> and the target sits earlier, so
+        // the browser's own Tab order would skip the target or leave the page.
+        // Move focus ourselves every time.
+        e.preventDefault();
+        const next = nextTabStop(items, document.activeElement, e.shiftKey);
+        if (next) next.focus();
     }
 
     function open(startAt) {
@@ -386,6 +391,7 @@ const Tutorial = (() => {
     return {
         STORAGE_KEY,
         STEPS,
+        nextTabStop,
         countSentences,
         chooseCardSide,
         clampIndex,

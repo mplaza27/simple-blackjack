@@ -536,12 +536,12 @@ describe('Coach, Drill and Hit wiring after the round 3 fixes (source checks)', 
         expect(ui).toContain('Across all dealer cards: ');
     });
 
-    it('a Hit that busts into the next split hand resets the move number and feedback', () => {
+    it('a Hit that busts into the next split hand resets the move number (feedback is tested in feedback.test.js)', () => {
         const start = app.indexOf("getElementById('hit-btn').addEventListener");
         const end = app.indexOf("getElementById('double-btn').addEventListener");
         const hit = app.slice(start, end);
         expect(hit).toContain('const handBefore = game.activeHandIndex');
-        expect(hit).toMatch(/activeHandIndex !== handBefore[\s\S]*moveNumber = 0;[\s\S]*UI\.clearFeedback\(\)/);
+        expect(hit).toMatch(/activeHandIndex !== handBefore[\s\S]*moveNumber = 0;/);
     });
 
     it('Drill shows the rules in force and marks surrender spots', () => {
@@ -562,53 +562,6 @@ describe('Round 4 fixes: feedback retention and button guards', () => {
         const next = app.indexOf("getElementById('", start + 10);
         return app.slice(start, next === -1 ? app.length : next);
     }
-
-    it('split on 9,9 vs 7 produces verdict, because line, and Why card that persist after split', () => {
-        const game = dealt(['9', '9'], '7', '10', ['2', '3']);
-        const s = session(game);
-        s.sync();
-
-        // Player clicks Split on 9,9 vs 7 (Stand is optimal)
-        const judged = s.decision.judge(game, 'P');
-        expect(judged).not.toBeNull();
-        const ev = judged.ev;
-        expect(ev.status).toBe('wrong');
-        expect(ev.bestName).toBe('Stand');
-        expect(ev.because).toContain('18 beats');
-        expect(ev.card).toBeDefined();
-        expect(ev.card.why).toContain('beats the dealer');
-
-        // Feedback state model mimicking UI feedback container
-        const feedbackState = {
-            verdict: 'Optimal: ' + ev.bestName,
-            because: ev.because,
-            whyText: ev.card.why,
-            visible: true,
-        };
-
-        // Split the game and sync decision for the first split hand
-        game.split();
-        s.sync();
-
-        // The feedback state is retained (not cleared)
-        expect(feedbackState.verdict).toBe('Optimal: Stand');
-        expect(feedbackState.because).toContain('18 beats');
-        expect(feedbackState.whyText).toContain('beats the dealer');
-    });
-
-    it('Split, Stand with more hands, and Double on split hand do not clear feedback immediately', () => {
-        const splitHandler = handler('split-btn');
-        expect(splitHandler).not.toContain('UI.clearFeedback()');
-
-        const doubleHandler = handler('double-btn');
-        expect(doubleHandler).not.toMatch(/playerHands\.length > 1[\s\S]*UI\.clearFeedback\(\)/);
-
-        const standHelper = app.slice(
-            app.indexOf('async function handleStandOrAdvance'),
-            app.indexOf("document.addEventListener('DOMContentLoaded'")
-        );
-        expect(standHelper).not.toMatch(/playerHands\.length > 1[\s\S]*UI\.clearFeedback\(\)/);
-    });
 
     it('Split and Surrender handlers guard with Explain.contextFor checks', () => {
         const splitHandler = handler('split-btn');

@@ -187,7 +187,7 @@ simple-blackjack/
 - All game logic in vanilla JS under `static/js/`.
 - Python is dev-only: strategy table validation, fixture generation.
 - All game state managed client-side; no server at runtime.
-- Tests: JS unit (vitest, 358), pytest (7). Playwright E2E is not set up yet.
+- Tests: JS unit (vitest, 371; jsdom drives the real page for feedback and Tab tests), pytest (7). Playwright E2E is not set up yet.
 
 ### Running Tests
 

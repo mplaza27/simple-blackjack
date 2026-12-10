@@ -227,8 +227,7 @@ const Strategy = (() => {
      * Source: Schlesinger, Blackjack Attack (6 decks, S17), checked against
      * two published H17 charts (Blackjack Apprenticeship H17 chart, 2018, and
      * blackjacktrainer.fyi 6-deck H17). Only entries that are right for this
-     * table's rules (H17) are kept. 10 vs A uses the H17 index (+3); the S17
-     * book value is +4.
+     * table's rules (H17) are kept.
      *
      * Each entry: { id, hand, dealer, index, when, play, basic, desc }
      *   hand     'Hard N', '10-10' or 'Insurance'

@@ -368,9 +368,10 @@
 
                 if (game.state === GameState.PLAYER_TURN) {
                     if (game.activeHandIndex !== handBefore) {
-                        // A bust moved play to the next split hand: start it fresh
+                        // A bust moved play to the next split hand: the next
+                        // decision counts from move 1. The verdict just shown
+                        // stays visible until that decision is made.
                         moveNumber = 0;
-                        UI.clearFeedback();
                     }
                     syncDecision();
                 } else if (game.state === GameState.DEALER_TURN || game.state === GameState.RESOLUTION) {
@@ -404,6 +405,7 @@
         document.getElementById('double-btn').addEventListener('click', async () => {
             if (game.state !== GameState.PLAYER_TURN || actionLocked) return;
             if (game.playerHand.cards.length !== 2) return;
+            if (!Explain.contextFor(game).canDouble) return;
             actionLocked = true;
             recordAction('D');
 

@@ -470,3 +470,26 @@ describe('drill uses the same judge', () => {
         }
     });
 });
+
+describe('spotNote after a hint on an earned cell', () => {
+    const base = { ignored: false, hint: false, outcome: 'best', needsReview: false, earned: true, streakAfter: 2 };
+
+    it('a wrong move after a hint on an earned cell says needs review', () => {
+        const note = Explain.spotNote({ ...base, hint: true, outcome: 'wrong', needsReview: true });
+        expect(note).toMatch(/needs review/);
+        expect(note).not.toMatch(/used the hint/);
+    });
+
+    it('a hint with a fine move still says the spot starts over', () => {
+        expect(Explain.spotNote({ ...base, hint: true, outcome: 'best' })).toMatch(/used the hint/);
+    });
+
+    it('is the note the real progress logic produces', () => {
+        let state = Progress.fresh();
+        const key = 'hard:12:5-6';
+        for (let i = 0; i < Progress.MASTERY_STREAK; i++) state = Progress.recordDecision(state, key, 'best', { hint: false }).state;
+        const r = Progress.recordDecision(state, key, 'wrong', { hint: true });
+        expect(r.info.needsReview).toBe(true);
+        expect(Explain.spotNote(r.info)).toMatch(/needs review/);
+    });
+});

@@ -220,10 +220,12 @@ const Explain = (() => {
         const need = Progress.MASTERY_STREAK;
         if (info.newlyMastered) return 'Spot mastered! Nice work.';
         if (info.reEarned) return 'Review cleared. This spot is solid again.';
-        if (info.hint) return 'You used the hint, so this spot starts over.';
+        // A wrong move on an earned cell is a mistake first: it needs review,
+        // whether or not the hint was open.
+        if (info.hint && !info.needsReview) return 'You used the hint, so this spot starts over.';
         if (info.outcome === 'wrong') {
             return info.needsReview
-                ? 'Marked for review. Get it right ' + need + ' times in a row to clear it.'
+                ? 'Marked as needs review. Get it right ' + need + ' times in a row to clear it.'
                 : 'Streak reset. Get it right ' + need + ' times in a row.';
         }
         if (info.outcome === 'also') return 'Also fine, so your spot streak stays.';
