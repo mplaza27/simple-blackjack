@@ -126,6 +126,7 @@ Hard 11 vs Ace is Double. When doubling is not allowed: Hit, except soft 18 vs 2
 - **Earned mastery**: 2 correct decisions in a row with no hint earn a cell. An earned cell stays earned and never lowers the overall %. A later wrong move marks it "needs review" (heat map `!`, drilled first). Getting it right 2 times in a row again clears the review flag. A wrong move or revealed hint (Coach) resets the cell streak. "Also fine" changes nothing.
 - **One open decision**: `decision.js` tracks the spot being played and the hint flag. `begin()` is idempotent. Only the action buttons call `judge()`, so auto-stands (split Aces, a bust, the dealer playing) are never scored. Do not add `recordAction` calls elsewhere.
 - **Judging**: always use `Explain.evaluate(hand, upcard, action, Explain.contextFor(game))`. It returns `best | also | wrong`, the `because` line and the Why card. Do not re-implement close-call logic.
+- **What earns credit**: `ev.key` is the cell a decision may score, or `null`. It is `null` when the cell's own play was not available: a Double blocked by a 3rd card or chips, a Split blocked by 3 hands or chips (the pair is judged as its hard or soft total), or a surrender spot where surrender is not offered. Such a move is still judged and shown, but it neither earns nor resets a cell.
 - **Close calls** live in `static/js/closecalls.js` (`CloseCalls.TABLE`, raw `kind:row:dealer` keys). Texts are qualitative and at most two short sentences. No invented numbers. Add a unit test when you add one.
 - **Surrender** is the best play (when offered, first two cards) at hard 15 vs 10/A, 16 vs 9/10/A, 17 vs A and 8,8 vs A; the table play stays "also fine" where the chart allows. `Strategy.getOptimalAction` is unchanged (no-surrender chart).
 - **Levels**: 1 hard 12-17 (39 cells), 2 soft (61), 3 pairs (67), 4 hard 8-and-below/9/10/11 (29), 5 count checks. Next level at 90%. Unlocks are sticky.
@@ -136,7 +137,7 @@ Hard 11 vs Ace is Double. When doubling is not allowed: Hit, except soft 18 vs 2
 
 ## Tutorial
 
-`tutorial.js` shows 5 steps with a glowing ring on the real element. Escape skips. Reduced motion uses a static thick outline. Every text block is at most two short sentences (tested).
+`tutorial.js` shows 5 steps with a glowing ring on the real element. Step 5 says to finish the hand when Drill and Summary are hidden mid-hand. Escape skips. Reduced motion uses a static thick outline. Every text block is at most two short sentences (tested).
 
 ## Drill Mode
 
@@ -186,7 +187,7 @@ simple-blackjack/
 - All game logic in vanilla JS under `static/js/`.
 - Python is dev-only: strategy table validation, fixture generation.
 - All game state managed client-side; no server at runtime.
-- Tests: JS unit (vitest, 334), pytest (7). Playwright E2E is not set up yet.
+- Tests: JS unit (vitest, 358), pytest (7). Playwright E2E is not set up yet.
 
 ### Running Tests
 

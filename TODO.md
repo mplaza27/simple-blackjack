@@ -65,7 +65,14 @@ Tracks remaining work aligned with the PRD. Updated 2026-03-19.
 - [x] Tutorial glow ring never hidden behind the card on phones; not `aria-modal`
 - [x] Soft 18 vs 9/10/A fixed; 8,8 vs A surrender; chips reason; 7 dealer wording
 - [ ] Playwright E2E for the tutorial and the play flow (no e2e config yet)
-- [ ] Doubling blocked by chips or a 3rd card: the fallback play still earns mastery for a Double cell
+
+### Phase 8 fix round 3
+- [x] Doubling blocked by chips or a 3rd card, an unavailable Split, and a surrender spot without surrender: the decision is judged but credits no cell (`ev.key` is null)
+- [x] Split: `Explain.contextFor` has `canSplit`, shared with the Split button
+- [x] Hit that busts into the next split hand resets the move number and feedback
+- [x] Coach: no count play or frequency line when Surrender is best; frequency line labelled; 5,5 gets the hard 10 count deviations
+- [x] Drill shows the rules in force and marks surrender spots
+- [x] Tutorial step 5 says "finish this hand" when its target is hidden
 
 ## Remaining
 
@@ -82,7 +89,7 @@ Tracks remaining work aligned with the PRD. Updated 2026-03-19.
 - [ ] Playwright E2E for advanced actions
 - [ ] Playwright E2E for drill mode
 - [ ] Playwright E2E for tutorial and progress bar (only a manual browser smoke test was done)
-- [ ] Review `ILLUSTRIOUS_18` data: negative-index entries (#14-#18) and #15/#16 have inverted defaults
+- [x] Review `ILLUSTRIOUS_18` data (done in round 1: 12 entries, one test each)
 - [ ] Mobile viewport E2E test
 - [ ] Cross-browser testing
 - [ ] Visual regression baselines

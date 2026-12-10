@@ -467,7 +467,9 @@ Each phase is complete when:
 - **Levels**: 1 Stiff Hands (hard 12-17), 2 Soft Hands, 3 Pairs, 4 Doubles (hard 8 and below, 9, 10, 11), 5 Count Basics (5 correct count checks). The next level opens at 90% of the current one. Drill draws weak cells from unlocked levels and shows the level goals.
 - **Close calls**: a curated list of near-equal or rule-dependent spots. The alternative is "Also fine" (never wrong, never resets the streak) and a short Why card follows. Soft 18 vs 9/10/A is not a close call: Hit only. Every decision gets a one-line "because".
 - **Tutorial**: 5-step spotlight walkthrough, auto-starts on the first visit, reopen with "How it works". The card moves to the top of the screen when the target is low, so the glow ring is never covered. The dialog is not modal (the page behind stays clickable).
-- **Illustrious 18**: 12 entries for 6 decks, H17; the Coach prints one "Count play" line only when it differs from the table play at the current true count.
+- **Illustrious 18**: 12 entries for 6 decks, H17; the Coach prints one "Count play" line only when it differs from the table play at the current true count. It is left out when Surrender is best, and a pair of 5s counts as hard 10.
+- **Blocked plays**: a Double blocked by a 3rd card or chips, a Split blocked by 3 hands or chips, and a surrender spot without surrender are judged but never credit or reset a strategy cell.
+- **Drill rules**: Drill says "Late surrender is offered" and marks surrender spots.
 - Hard 11 vs Ace is Double (H17). Soft 18 (A,7) vs 2-6 and soft 19 vs 6 Stand when doubling is not allowed.
 
 ### Remaining Polish
